@@ -1124,7 +1124,7 @@ export default function App() {
     quickHubOpen || activeTab === 'personality' || activeTab === 'diagnostics';
 
   return (
-    <div className="relative min-h-screen bg-[#070B12] text-slate-100 pb-20 md:pb-10">
+    <div className="relative min-h-screen bg-[#070B12] text-slate-100 pb-24 md:pb-10">
       {ambientBackdrop}
 
       {/* Three-Zone Frosted-Glass Top Bar (52px) */}
@@ -1168,6 +1168,15 @@ export default function App() {
               );
             })}
           </nav>
+
+          <div className="min-w-0 flex-1 px-2 md:hidden" aria-live="polite">
+            <p className="truncate text-[9px] font-semibold uppercase tracking-[0.18em] text-cyan-300/75">
+              ARSEAR workspace
+            </p>
+            <p className="truncate text-xs font-semibold text-slate-100">
+              {NAV_ITEMS.find((item) => item.id === activeTab)?.label ?? 'Companion'}
+            </p>
+          </div>
 
           <div className="flex items-center justify-end gap-2 shrink-0">
             <PWAInstallButton />
@@ -1308,7 +1317,7 @@ export default function App() {
       {/* Mobile Bottom Thumb-Zone Dock (58px + safe area) */}
       <nav
         aria-label="Mobile navigation"
-        className="glass-dock fixed bottom-0 left-0 right-0 z-40 grid h-[58px] grid-cols-5 border-t pb-safe md:hidden"
+        className="mobile-nav-dock glass-dock fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t md:hidden"
       >
         {mobileDockTabs.map((item) => {
           const Icon = item.icon;
@@ -1321,25 +1330,34 @@ export default function App() {
                 setQuickHubOpen(false);
                 setActiveTab(item.id);
               }}
-              className={`pressable relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
-                active ? 'text-cyan-300' : 'text-slate-400 hover:text-slate-200'
+              aria-current={active ? 'page' : undefined}
+              className={`pressable relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
+                active ? 'text-cyan-200' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              <span className="truncate">{item.label}</span>
+              {active && (
+                <motion.span
+                  layoutId="mobile-nav-active"
+                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                  className="absolute inset-x-2 top-1 h-8 rounded-xl border border-cyan-300/15 bg-cyan-300/10 shadow-[0_0_22px_rgba(34,211,238,0.10)]"
+                />
+              )}
+              <Icon className="relative z-10 h-[18px] w-[18px]" aria-hidden="true" />
+              <span className="relative z-10 truncate">{item.label}</span>
             </button>
           );
         })}
         <button
           type="button"
-          onClick={() => setQuickHubOpen(true)}
+          onClick={() => setQuickHubOpen((open) => !open)}
           aria-expanded={quickHubOpen}
+          aria-label={quickHubOpen ? 'Close quick tools' : 'Open quick tools'}
           className={`pressable flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
             isQuickTabActive ? 'text-cyan-300' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <LayoutGrid className="h-4 w-4" aria-hidden="true" />
-          <span className="truncate">Quick</span>
+          <LayoutGrid className="relative z-10 h-[18px] w-[18px]" aria-hidden="true" />
+          <span className="relative z-10 truncate">More</span>
         </button>
       </nav>
 
