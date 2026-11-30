@@ -1,5 +1,6 @@
-import app from '../server';
+import app from '../server.ts';
 
 // Route every /api/* request through the existing Express API.
-// Vercel serves the Vite dist/ output separately as static assets.
+// Use the explicit TypeScript extension so Vercel's ESM function bundler
+// resolves and bundles the server entrypoint instead of leaving a bare import.
 export default app;
