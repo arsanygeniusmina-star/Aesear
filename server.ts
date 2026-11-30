@@ -585,9 +585,6 @@ async function startLocalServer() {
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`ARSEAR server listening on http://0.0.0.0:${PORT}`);
   });
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`ARSEAR server listening on http://0.0.0.0:${PORT}`);
-  });
 }
 
 if (!process.env.VERCEL) {
@@ -597,7 +594,3 @@ if (!process.env.VERCEL) {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start ARSEAR server:', err);
-  process.exit(1);
-});
