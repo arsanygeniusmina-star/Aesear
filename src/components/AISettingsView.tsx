@@ -103,16 +103,25 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Active Provider & Identity Creation Date */}
-      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+      <motion.section
+        className="glass-panel rounded-3xl p-5 sm:p-6"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 400, damping: 35 }}
+      >
         <h1 className="font-display text-xl font-semibold text-slate-100">
-          AI Brain &amp; Identity Configuration
+          AI Brain & Identity Configuration
         </h1>
         <p className="mt-1 text-xs text-slate-400">
           Configure modular AI providers securely on the server. Private API keys stay strictly on the server.
         </p>
 
         <div className="mt-5 grid grid-cols-1 gap-4 border-t border-white/10 pt-5 md:grid-cols-2">
-          <div>
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.05, type: 'spring', stiffness: 400, damping: 35 }}
+          >
             <label htmlFor="active-ai-provider" className="block text-xs font-medium text-slate-200">
               Active AI Provider
             </label>
@@ -130,9 +139,13 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
               <option value="nvidia">NVIDIA NIM</option>
               <option value="gemini">Google Gemini</option>
             </select>
-          </div>
+          </motion.div>
 
-          <div>
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1, type: 'spring', stiffness: 400, damping: 35 }}
+          >
             <label htmlFor="creation-date-input" className="block text-xs font-medium text-slate-200">
               ARSEAR Creation Date ({age.humanReadable})
             </label>
@@ -148,18 +161,28 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
               }}
               className="glass-input mt-1.5 min-h-[46px] w-full rounded-xl px-3.5 py-2 font-mono text-sm text-slate-100"
             />
-          </div>
+          </motion.div>
         </div>
-      </section>
+      </motion.section>
 
       {/* Provider Configuration Card */}
-      <section className="glass-panel rounded-3xl p-5 sm:p-6">
-        <div className="glass-surface grid grid-cols-3 gap-1 rounded-2xl p-1">
+      <motion.section
+        className="glass-panel rounded-3xl p-5 sm:p-6"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 400, damping: 35, delay: 0.05 }}
+      >
+        <motion.div
+          className="glass-surface grid grid-cols-3 gap-1 rounded-2xl p-1"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1, type: 'spring', stiffness: 400, damping: 35 }}
+        >
           {(['openrouter', 'nvidia', 'gemini'] as AIProviderId[]).map((pid) => {
             const cfg = aiProviders.find((p) => p.provider === pid);
             const active = selectedTab === pid;
             return (
-              <button
+              <motion.button
                 key={pid}
                 type="button"
                 onClick={() => {
@@ -169,6 +192,9 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
                 className={`relative min-h-[44px] rounded-xl px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap truncate ${
                   active ? 'text-slate-950 font-semibold' : 'text-slate-300 hover:text-white'
                 }`}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
+                layout
               >
                 {active && (
                   <motion.span
@@ -180,13 +206,19 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
                 <span className="relative z-10">
                   {PROVIDER_META[pid].short} · {cfg?.maskedKey ? 'Ready' : 'No Key'}
                 </span>
-              </button>
+              </motion.button>
             );
           })}
-        </div>
+        </motion.div>
 
         {currentProvider && (
-          <form onSubmit={handleSaveProvider} className="mt-5 space-y-4">
+          <motion.form
+            onSubmit={handleSaveProvider}
+            className="mt-5 space-y-4"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.15, type: 'spring', stiffness: 400, damping: 35 }}
+          >
             <div className="flex flex-col gap-1 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
               <span className="truncate">{PROVIDER_META[selectedTab].endpoint}</span>
               <span className="font-mono text-slate-300">
@@ -196,7 +228,11 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div>
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.05 }}
+              >
                 <label htmlFor="provider-model-select" className="block text-xs font-medium text-slate-200">
                   Model Selection
                 </label>
@@ -219,9 +255,13 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
                     </option>
                   )}
                 </select>
-              </div>
+              </motion.div>
 
-              <div>
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 }}
+              >
                 <label htmlFor="custom-model-id" className="block text-xs font-medium text-slate-200">
                   Custom Model ID
                 </label>
@@ -233,9 +273,13 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
                   placeholder={currentProvider.model}
                   className="glass-input mt-1.5 min-h-[44px] w-full rounded-xl px-3.5 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600"
                 />
-              </div>
+              </motion.div>
 
-              <div>
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.15 }}
+              >
                 <label htmlFor="provider-api-key" className="block text-xs font-medium text-slate-200">
                   Server API Key Override
                 </label>
@@ -251,9 +295,14 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
                   }
                   className="glass-input mt-1.5 min-h-[44px] w-full rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder:text-slate-500"
                 />
-              </div>
+              </motion.div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <motion.div
+                className="grid grid-cols-2 gap-3"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
+              >
                 <div>
                   <label htmlFor="provider-timeout" className="block text-xs font-medium text-slate-200">
                     Timeout (ms)
@@ -288,13 +337,20 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
                     />
                   </label>
                 </div>
-              </div>
+              </motion.div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <button
+            <motion.div
+              className="flex flex-wrap items-center gap-3 pt-2"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.25 }}
+            >
+              <motion.button
                 type="submit"
                 className="pressable inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-cyan-400 px-5 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300 whitespace-nowrap shrink-0"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
               >
                 {savedFlash ? (
                   <Check className="h-4 w-4" aria-hidden="true" />
@@ -302,27 +358,32 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
                   <Save className="h-4 w-4" aria-hidden="true" />
                 )}
                 <span>{savedFlash ? 'Saved' : 'Save Settings'}</span>
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
                 onClick={() => void handleRunTest()}
                 disabled={testing}
                 className="pressable glass-surface inline-flex min-h-[46px] items-center gap-2 rounded-2xl px-4 py-2 text-xs font-medium text-slate-100 hover:bg-white/10 disabled:opacity-40 whitespace-nowrap shrink-0"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
               >
                 <Zap className="h-4 w-4 text-cyan-300" aria-hidden="true" />
                 <span>{testing ? 'Testing...' : 'Test Connection'}</span>
-              </button>
-            </div>
+              </motion.button>
+            </motion.div>
 
             {testResult && (
-              <div
+              <motion.div
                 role="status"
                 className={`flex items-center gap-2.5 rounded-2xl border p-3.5 text-xs ${
                   testResult.ok
                     ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-100'
                     : 'border-rose-400/40 bg-rose-500/15 text-rose-100'
                 }`}
+                initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 35 }}
               >
                 {testResult.ok ? (
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
@@ -332,11 +393,11 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
                 <span>
                   {testResult.message} ({testResult.latencyMs}ms)
                 </span>
-              </div>
+              </motion.div>
             )}
-          </form>
+          </motion.form>
         )}
-      </section>
+      </motion.section>
     </div>
   );
 };

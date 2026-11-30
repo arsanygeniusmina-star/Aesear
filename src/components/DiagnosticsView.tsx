@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, Volume2, Mic, Trash2 } from 'lucide-react';
+import { motion } from 'motion/react';
+import { RefreshCw, Volume2, Mic, Trash2, CheckCircle2, AlertCircle } from 'lucide-react';
 import {
   inspectAudioHardware,
   isWebSpeechRecognitionSupported,
@@ -51,14 +52,17 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
     permissionState: 'unknown',
   });
   const [diagMessage, setDiagMessage] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
 
   const sttSupported = isWebSpeechRecognitionSupported();
   const activeAi = aiProviders.find((p) => p.provider === settings.activeAiProvider);
 
   const scanDevices = async () => {
+    setScanning(true);
     const summary = await inspectAudioHardware();
     setDevices(summary);
     onRefreshHardware(summary);
+    setScanning(false);
   };
 
   useEffect(() => {
@@ -80,103 +84,149 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
     }
   };
 
+  const statusItems = [
+    {
+      label: 'Microphone Permission',
+      value: `${devices.permissionState} (${devices.microphones.length} input${devices.microphones.length === 1 ? '' : 's'})`,
+      icon: Mic,
+      status: devices.permissionState === 'granted' ? 'ok' : 'warn',
+    },
+    {
+      label: 'Bluetooth / Audio Output',
+      value: devices.bluetoothLikelyConnected
+        ? 'Bluetooth Audio Device Detected'
+        : 'Managed by Android OS Media Route',
+      icon: Volume2,
+      status: devices.bluetoothLikelyConnected ? 'ok' : 'info',
+    },
+    {
+      label: 'Speech Recognition (STT)',
+      value: sttSupported ? `Web Speech API Ready (${settings.sttLanguage})` : 'Unavailable — Text Fallback',
+      icon: Mic,
+      status: sttSupported ? 'ok' : 'warn',
+    },
+    {
+      label: 'Speech Output (TTS)',
+      value: `${activeVoice.label} · ${fishAudioConfigured && activeVoice.fishAudioReferenceId ? 'Fish Audio' : 'Browser Fallback'}`,
+      icon: Volume2,
+      status: fishAudioConfigured ? 'ok' : 'warn',
+    },
+    {
+      label: `AI Engine (${settings.activeAiProvider})`,
+      value: activeAi?.maskedKey ? `Configured (${activeAi.model})` : 'API Key Missing',
+      icon: AlertCircle,
+      status: activeAi?.maskedKey ? 'ok' : 'error',
+    },
+    {
+      label: 'Database & Network',
+      value: `${dbHealthy ? dbBackend : 'Firestore Offline'} · ${isOnline ? 'Online' : 'Offline'}`,
+      icon: CheckCircle2,
+      status: dbHealthy && isOnline ? 'ok' : 'warn',
+    },
+  ];
+
   return (
     <div className="space-y-5">
       {/* Subsystem Status Matrix */}
-      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+      <motion.section
+        className="glass-panel rounded-3xl p-5 sm:p-6"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 400, damping: 35 }}
+      >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="font-display text-xl font-semibold text-slate-100">
-              Hardware &amp; Pipeline Diagnostics
+              Hardware & Pipeline Diagnostics
             </h1>
             <p className="mt-1 text-xs text-slate-400">
               External microphone, Bluetooth audio routing, Fish Audio TTS, AI provider, Cloud Firestore, and Android PWA readiness.
             </p>
           </div>
-          <button
+          <motion.button
             type="button"
             onClick={() => void scanDevices()}
+            disabled={scanning}
             className="pressable glass-surface inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-4 py-2 text-xs font-medium text-slate-100 hover:bg-white/10 whitespace-nowrap shrink-0"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
           >
-            <RefreshCw className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
-            <span>Rescan Devices</span>
-          </button>
+            <RefreshCw
+              className={`h-3.5 w-3.5 text-cyan-300 ${scanning ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>{scanning ? 'Scanning...' : 'Rescan Devices'}</span>
+          </motion.button>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="glass-surface rounded-2xl p-4 text-xs">
-            <span className="text-slate-400">Microphone Permission</span>
-            <p className="mt-1 font-semibold text-slate-100 capitalize">
-              {devices.permissionState} ({devices.microphones.length} input{devices.microphones.length === 1 ? '' : 's'})
-            </p>
-          </div>
-
-          <div className="glass-surface rounded-2xl p-4 text-xs">
-            <span className="text-slate-400">Bluetooth / Audio Output</span>
-            <p className="mt-1 font-semibold text-slate-100">
-              {devices.bluetoothLikelyConnected
-                ? 'Bluetooth Audio Device Detected'
-                : 'Managed by Android OS Media Route'}
-            </p>
-          </div>
-
-          <div className="glass-surface rounded-2xl p-4 text-xs">
-            <span className="text-slate-400">Speech Recognition (STT)</span>
-            <p className="mt-1 font-semibold text-slate-100">
-              {sttSupported ? `Web Speech API Ready (${settings.sttLanguage})` : 'Unavailable — Text Fallback'}
-            </p>
-          </div>
-
-          <div className="glass-surface rounded-2xl p-4 text-xs">
-            <span className="text-slate-400">Speech Output (TTS)</span>
-            <p className="mt-1 font-semibold text-slate-100">
-              {activeVoice.label} · {fishAudioConfigured && activeVoice.fishAudioReferenceId ? 'Fish Audio' : 'Browser Fallback'}
-            </p>
-          </div>
-
-          <div className="glass-surface rounded-2xl p-4 text-xs">
-            <span className="text-slate-400">AI Engine ({settings.activeAiProvider})</span>
-            <p className="mt-1 font-semibold text-slate-100">
-              {activeAi?.maskedKey ? `Configured (${activeAi.model})` : 'API Key Missing'}
-            </p>
-          </div>
-
-          <div className="glass-surface rounded-2xl p-4 text-xs">
-            <span className="text-slate-400">Database &amp; Network</span>
-            <p className="mt-1 font-semibold text-slate-100">
-              {dbHealthy ? dbBackend : 'Firestore Offline'} · {isOnline ? 'Online' : 'Offline'}
-            </p>
-          </div>
-        </div>
+        <motion.div
+          className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ staggerChildren: 0.04, delayChildren: 0.1 }}
+        >
+          {statusItems.map((item, idx) => (
+            <motion.div
+              key={item.label}
+              className="glass-surface rounded-2xl p-4 text-xs"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 35 }}
+              whileHover={{ y: -2 }}
+            >
+              <div className="flex items-center gap-2">
+                <item.icon className={`h-4 w-4 ${
+                  item.status === 'ok' ? 'text-emerald-300' :
+                  item.status === 'warn' ? 'text-amber-300' :
+                  item.status === 'error' ? 'text-rose-300' :
+                  'text-cyan-300'
+                }`} aria-hidden="true" />
+                <span className="text-slate-400">{item.label}</span>
+              </div>
+              <p className="mt-1 font-semibold text-slate-100">{item.value}</p>
+            </motion.div>
+          ))}
+        </motion.div>
 
         {/* Interactive Hardware Tests */}
-        <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-white/10 pt-5">
-          <button
+        <motion.div
+          className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-white/10 pt-5"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2, type: 'spring', stiffness: 400, damping: 35 }}
+        >
+          <motion.button
             type="button"
             onClick={() => void handleRequestMic()}
             className="pressable glass-surface inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-4 py-2 text-xs font-medium text-slate-100 hover:bg-white/10 whitespace-nowrap shrink-0"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
           >
             <Mic className="h-4 w-4 text-cyan-300" aria-hidden="true" />
             <span>Test Microphone</span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
             onClick={() => void onRunSpeakerTone()}
             className="pressable glass-surface inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-4 py-2 text-xs font-medium text-slate-100 hover:bg-white/10 whitespace-nowrap shrink-0"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
           >
             <Volume2 className="h-4 w-4 text-cyan-300" aria-hidden="true" />
             <span>Play Chime</span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
             onClick={onTestVoicePhrase}
             className="pressable inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300 whitespace-nowrap shrink-0"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
           >
             <Volume2 className="h-4 w-4" aria-hidden="true" />
             <span>Speak Voice Test</span>
-          </button>
+          </motion.button>
 
           <div className="flex items-center gap-2 sm:ml-auto">
             <label htmlFor="stt-lang" className="text-xs text-slate-400">
@@ -192,95 +242,182 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
               <option value="en-GB">English (UK)</option>
             </select>
           </div>
-        </div>
+        </motion.div>
 
         {diagMessage && (
-          <p className="mt-3 text-xs text-cyan-300">{diagMessage}</p>
+          <motion.p
+            className="mt-3 text-xs text-cyan-300"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            {diagMessage}
+          </motion.p>
         )}
-      </section>
+      </motion.section>
 
       {/* Detected Devices & Android Platform Notes */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="glass-panel rounded-3xl p-5">
+      <motion.section
+        className="grid grid-cols-1 gap-5 lg:grid-cols-2"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.1 }}
+      >
+        <motion.div
+          className="glass-panel rounded-3xl p-5"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 35 }}
+        >
           <h2 className="font-display text-sm font-semibold text-slate-100">
-            Detected Audio Inputs &amp; Outputs
+            Detected Audio Inputs & Outputs
           </h2>
           <div className="mt-3 space-y-3 text-xs">
             <div>
               <span className="font-medium text-slate-300">Microphones:</span>
               {devices.microphones.length === 0 ? (
-                <p className="mt-1 text-slate-400">None enumerated yet.</p>
+                <motion.p
+                  className="mt-1 text-slate-400"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                >
+                  None enumerated yet.
+                </motion.p>
               ) : (
-                <ul className="mt-1 space-y-1 text-slate-300">
+                <motion.ul
+                  className="mt-1 space-y-1 text-slate-300"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                >
                   {devices.microphones.map((d, idx) => (
-                    <li key={d.deviceId || idx} className="truncate">
+                    <motion.li
+                      key={d.deviceId || idx}
+                      className="truncate"
+                      initial={{ opacity: 0, x: -12 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: idx * 0.04 }}
+                    >
                       · {d.label}
-                    </li>
+                    </motion.li>
                   ))}
-                </ul>
+                </motion.ul>
               )}
             </div>
             <div>
               <span className="font-medium text-slate-300">Speaker Outputs:</span>
               {devices.speakers.length === 0 ? (
-                <p className="mt-1 text-slate-400">
+                <motion.p
+                  className="mt-1 text-slate-400"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                >
                   Android Chrome hides output device enumeration and routes media directly to the paired Bluetooth A2DP speaker.
-                </p>
+                </motion.p>
               ) : (
-                <ul className="mt-1 space-y-1 text-slate-300">
+                <motion.ul
+                  className="mt-1 space-y-1 text-slate-300"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                >
                   {devices.speakers.map((d, idx) => (
-                    <li key={d.deviceId || idx} className="truncate">
+                    <motion.li
+                      key={d.deviceId || idx}
+                      className="truncate"
+                      initial={{ opacity: 0, x: -12 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: idx * 0.04 }}
+                    >
                       · {d.label}
-                    </li>
+                    </motion.li>
                   ))}
-                </ul>
+                </motion.ul>
               )}
             </div>
           </div>
-        </div>
+        </motion.div>
 
-        <div className="glass-panel rounded-3xl p-5">
+        <motion.div
+          className="glass-panel rounded-3xl p-5"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 35, delay: 0.05 }}
+        >
           <h2 className="font-display text-sm font-semibold text-slate-100">
-            Android Operation &amp; Native Wrapper Path
+            Android Operation & Native Wrapper Path
           </h2>
-          <ul className="mt-3 space-y-2 text-xs leading-relaxed text-slate-300">
-            <li>
-              · Pair the external Bluetooth speaker in Android Settings before placing the phone inside the cardboard body so Android routes all Web Audio &amp; SpeechSynthesis output to Bluetooth.
-            </li>
-            <li>
+          <motion.ul
+            className="mt-3 space-y-2 text-xs leading-relaxed text-slate-300"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ staggerChildren: 0.05, delayChildren: 0.1 }}
+          >
+            <motion.li
+              initial={{ opacity: 0, x: -12 }}
+              animate={{ opacity: 1, x: 0 }}
+            >
+              · Pair the external Bluetooth speaker in Android Settings before placing the phone inside the cardboard body so Android routes all Web Audio & SpeechSynthesis output to Bluetooth.
+            </motion.li>
+            <motion.li
+              initial={{ opacity: 0, x: -12 }}
+              animate={{ opacity: 1, x: 0 }}
+            >
               · Browser PWAs require one initial screen tap to unlock AudioContext and cannot run unrestricted background mic capture when Android sleeps the screen—keep the screen awake inside the robot or wrap with Capacitor + an Android Foreground Service for unattended operation.
-            </li>
-            <li>
-              · Future robotics servos/LEDs can connect via the <code className="font-mono text-cyan-300">/api/hardware/hook</code> bridge.
-            </li>
-          </ul>
-        </div>
-      </section>
+            </motion.li>
+            <motion.li
+              initial={{ opacity: 0, x: -12 }}
+              animate={{ opacity: 1, x: 0 }}
+            >
+              · Future robotics servos/LEDs can connect via the{" "}
+              <code className="font-mono text-cyan-300">/api/hardware/hook</code>{" "}
+              bridge.
+            </motion.li>
+          </motion.ul>
+        </motion.div>
+      </motion.section>
 
       {/* Error Logs */}
-      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+      <motion.section
+        className="glass-panel rounded-3xl p-5 sm:p-6"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 400, damping: 35, delay: 0.15 }}
+      >
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-display text-sm font-semibold text-slate-100">
-            System &amp; Provider Error Logs
+            System & Provider Error Logs
           </h2>
-          <button
+          <motion.button
             type="button"
             onClick={() => void onClearLogs()}
             className="pressable glass-surface inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs text-slate-200 hover:bg-white/10"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Clear Logs</span>
-          </button>
+          </motion.button>
         </div>
 
         {errorLogs.length === 0 ? (
-          <p className="mt-4 text-xs text-slate-400">No errors logged.</p>
+          <motion.p
+            className="mt-4 text-xs text-slate-400"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+          >
+            No errors logged.
+          </motion.p>
         ) : (
-          <div className="glass-scroll mt-4 max-h-60 space-y-2 overflow-y-auto">
+          <motion.div
+            className="glass-scroll mt-4 max-h-60 space-y-2 overflow-y-auto"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+          >
             {errorLogs.map((log) => (
-              <div
+              <motion.div
                 key={log.id}
                 className="glass-surface flex flex-col gap-1 rounded-2xl px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+                initial={{ opacity: 0, x: -16 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.03 * errorLogs.indexOf(log) }}
               >
                 <div className="min-w-0">
                   <span className="font-mono uppercase text-cyan-300">
@@ -292,11 +429,11 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
                 <span className="font-mono text-[11px] tabular-nums text-slate-400 shrink-0">
                   {new Date(log.createdAt).toLocaleTimeString()}
                 </span>
-              </div>
+              </motion.div>
             ))}
-          </div>
+          </motion.div>
         )}
-      </section>
+      </motion.section>
     </div>
   );
 };

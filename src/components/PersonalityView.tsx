@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Check } from 'lucide-react';
+import { motion } from 'motion/react';
+import { Check, Brain, Heart, Zap } from 'lucide-react';
 import {
   PERSONALITY_CATALOG,
   classifyPersonalityIntent,
@@ -29,6 +30,7 @@ export const PersonalityView: React.FC<PersonalityViewProps> = ({
     title: string;
     subtitle: string;
     detail: string;
+    icon: React.ComponentType<{ className?: string }>;
   }> = [
     {
       id: 'auto',
@@ -36,124 +38,133 @@ export const PersonalityView: React.FC<PersonalityViewProps> = ({
       subtitle: 'Intent-aware routing',
       detail:
         'ARSEAR automatically selects Friend for everyday chat and Scientist for biology, anatomy, physics, astronomy, chemistry, and AI questions.',
+      icon: Brain,
     },
     {
       id: 'friend',
       title: 'Friend Mode',
       subtitle: PERSONALITY_CATALOG.friend.tagline,
       detail: PERSONALITY_CATALOG.friend.description,
+      icon: Heart,
     },
     {
       id: 'scientist',
       title: 'Scientist Mode',
       subtitle: PERSONALITY_CATALOG.scientist.tagline,
       detail: PERSONALITY_CATALOG.scientist.description,
+      icon: Zap,
     },
   ];
 
   return (
-    <div className="space-y-5">
-      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+    <motion.div
+      className="space-y-5"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ staggerChildren: 0.05 }}
+    >
+      {/* Mode Selector */}
+      <motion.section
+        className="glass-panel rounded-3xl p-5 sm:p-6"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 400, damping: 35 }}
+      >
         <h1 className="font-display text-xl font-semibold text-slate-100">
-          Personality Architecture
+          Personality & Response Style
         </h1>
         <p className="mt-1 text-xs text-slate-400">
-          Both personalities share ARSEAR&apos;s permanent identity, creator Arsany, long-term memory, and active voice.
+          Choose how ARSEAR thinks and speaks. Automatic mode routes by topic intent.
         </p>
 
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-          {modes.map((m) => {
-            const selected = settings.personalityMode === m.id;
+          {modes.map((mode) => {
+            const active = settings.personalityMode === mode.id;
+            const Icon = mode.icon;
             return (
-              <button
-                key={m.id}
+              <motion.button
+                key={mode.id}
                 type="button"
                 onClick={() =>
-                  void onUpdateSettings({
-                    personalityMode: m.id,
+                  onUpdateSettings({
+                    personalityMode: mode.id,
                     activePersonality:
-                      m.id === 'auto' ? settings.activePersonality : m.id,
+                      mode.id === 'auto' ? settings.activePersonality : mode.id,
                   })
                 }
-                className={`pressable flex min-h-[120px] flex-col justify-between rounded-2xl p-5 text-left transition-colors ${
-                  selected
-                    ? 'glass-panel-active'
-                    : 'glass-surface hover:bg-white/10'
+                className={`relative glass-panel rounded-2xl p-5 transition-colors ${
+                  active
+                    ? 'glass-panel-active ring-1 ring-cyan-400/40'
+                    : 'hover:ring-1 hover:ring-white/10'
                 }`}
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.99 }}
+                layout
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 35, delay: 0.05 * (modes.indexOf(mode) + 1) }}
               >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className="font-display text-sm font-semibold text-slate-100">
-                      {m.title}
-                    </h2>
-                    {selected && (
-                      <Check
-                        className="h-4 w-4 shrink-0 text-cyan-300"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs text-cyan-300">{m.subtitle}</p>
-                  <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
-                    {m.detail}
-                  </p>
+                {active && (
+                  <motion.div
+                    className="absolute -top-2 -right-2 h-5 w-5 rounded-full bg-cyan-400"
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+                  >
+                    <Check className="h-3.5 w-3.5 text-slate-950 mx-auto my-[1.5px]" />
+                  </motion.div>
+                )}
+                <div className="flex items-center gap-2">
+                  <Icon className="h-5 w-5 text-cyan-300" aria-hidden="true" />
+                  <span className="font-display text-sm font-semibold text-slate-100">
+                    {mode.title}
+                  </span>
                 </div>
-              </button>
+                <p className="mt-1.5 text-xs text-slate-400">{mode.subtitle}</p>
+                <p className="mt-3 text-xs leading-relaxed text-slate-300">{mode.detail}</p>
+              </motion.button>
             );
           })}
         </div>
-      </section>
 
-      {/* Personality Capabilities & Live Router Tester */}
-      <section className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        {(['friend', 'scientist'] as const).map((key) => {
-          const meta = PERSONALITY_CATALOG[key];
-          return (
-            <article
-              key={key}
-              className="glass-panel rounded-3xl p-5"
-            >
-              <h2 className="font-display text-base font-semibold text-slate-100">
-                {meta.name} Personality
-              </h2>
-              <p className="mt-1 text-xs text-cyan-300">{meta.tagline}</p>
-              <p className="mt-3 text-xs leading-relaxed text-slate-300">
-                {meta.description}
-              </p>
-              <p className="mt-3 text-xs text-slate-400">
-                Focus: {meta.subjects.join(' · ')}
-              </p>
-            </article>
-          );
-        })}
-      </section>
-
-      <section className="glass-panel rounded-3xl p-5 sm:p-6">
-        <h2 className="font-display text-sm font-semibold text-slate-100">
-          Automatic Intent Routing Preview
-        </h2>
-        <p className="mt-1 text-xs text-slate-400">
-          Test how ARSEAR classifies spoken utterances when Automatic Switching is enabled.
-        </p>
-        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <label htmlFor="intent-preview-input" className="sr-only">
-            Sample spoken phrase
+        {/* Live Intent Classifier Demo */}
+        <motion.div
+          className="mt-6 border-t border-white/10 pt-5"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2, duration: 0.2 }}
+        >
+          <label htmlFor="personality-demo-input" className="block text-xs font-medium text-slate-300">
+            Live Classifier Demo
           </label>
           <input
-            id="intent-preview-input"
+            id="personality-demo-input"
             type="text"
             value={samplePrompt}
             onChange={(e) => setSamplePrompt(e.target.value)}
-            className="glass-input min-h-[46px] flex-1 rounded-2xl px-4 py-2 text-sm text-slate-100"
+            placeholder="Type a question to see which personality would respond..."
+            className="glass-input mt-1.5 min-h-[44px] w-full rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500"
           />
-          <div className="glass-surface flex min-h-[46px] items-center rounded-2xl px-4 py-2 text-xs text-slate-200 whitespace-nowrap">
-            Routed Personality:{' '}
-            <strong className="ml-1.5 capitalize text-cyan-300">
-              {predicted}
-            </strong>
+          <div className="mt-3 flex items-center gap-3 text-xs">
+            <span className="text-slate-400">Predicted:</span>
+            <motion.span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl font-medium ${
+                predicted === 'friend'
+                  ? 'bg-emerald-500/20 text-emerald-200'
+                  : 'bg-cyan-500/20 text-cyan-200'
+              }`}
+              key={predicted}
+              initial={{ scale: 0.9 }}
+              animate={{ scale: 1 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 35 }}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-current" />
+              <span className="capitalize">{predicted}</span>
+            </motion.span>
+            <span className="text-slate-500">mode</span>
           </div>
-        </div>
-      </section>
-    </div>
+        </motion.div>
+      </motion.section>
+    </motion.div>
   );
 };

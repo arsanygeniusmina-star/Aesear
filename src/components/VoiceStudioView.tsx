@@ -10,6 +10,8 @@ import {
   Volume2,
   KeyRound,
   Sparkles,
+  Trash2,
+  Edit3,
 } from 'lucide-react';
 import { DEFAULT_VOICE_PROFILES } from '../core/commands.ts';
 import type { AppSettings, VoiceProfile, VoiceProfileId } from '../core/types.ts';
@@ -70,6 +72,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
   const [customTestText, setCustomTestText] = useState(
     'Hello! This is ARSEAR testing speech clarity through the external Bluetooth speaker.'
   );
+  const [expandedVoiceId, setExpandedVoiceId] = useState<VoiceProfileId | null>(null);
 
   const handleSaveFishKey = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,45 +149,58 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Header & Global Audio Controls */}
-      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+      <motion.section
+        className="glass-panel rounded-3xl p-5 sm:p-6"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 400, damping: 35 }}
+      >
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1 className="font-display text-xl font-semibold text-slate-100">
-              Voice Studio &amp; Speaker Tuning
+              Voice Studio & Speaker Tuning
             </h1>
             <p className="mt-1 text-xs text-slate-400">
               Curated Fish Audio voices for all four profiles, cardboard enclosure clarity EQ, and Bluetooth playback controls.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            <motion.button
               type="button"
               onClick={onTestAllVoices}
               className="pressable inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300 whitespace-nowrap shrink-0"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
             >
               <Volume2 className="h-4 w-4" aria-hidden="true" />
               <span>Test All 4 Voices</span>
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
               onClick={onStopPlayback}
               className="pressable glass-surface inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 whitespace-nowrap shrink-0"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
             >
               <Square className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Stop</span>
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
               onClick={onReplayLast}
               className="pressable glass-surface inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 whitespace-nowrap shrink-0"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Replay</span>
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
               onClick={() => void handleResetDefaults()}
               className="pressable glass-surface inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-medium text-cyan-200 hover:bg-white/10 whitespace-nowrap shrink-0"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
             >
               {resetFlash ? (
                 <Check className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
@@ -192,13 +208,18 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                 <Sparkles className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
               )}
               <span>{resetFlash ? 'Defaults Restored' : 'Curated Fish Defaults'}</span>
-            </button>
+            </motion.button>
           </div>
         </div>
 
         {/* Sliders & Cardboard EQ */}
         <div className="mt-5 grid grid-cols-1 gap-4 border-t border-white/10 pt-5 md:grid-cols-3">
-          <div className="glass-surface rounded-2xl p-4">
+          <motion.div
+            className="glass-surface rounded-2xl p-4"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1, type: 'spring', stiffness: 400, damping: 35 }}
+          >
             <div className="flex items-center justify-between text-xs">
               <label htmlFor="master-volume" className="font-medium text-slate-200">
                 Master Volume
@@ -219,9 +240,14 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
               }
               className="mt-3 h-2 w-full cursor-pointer accent-cyan-400"
             />
-          </div>
+          </motion.div>
 
-          <div className="glass-surface rounded-2xl p-4">
+          <motion.div
+            className="glass-surface rounded-2xl p-4"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.14, type: 'spring', stiffness: 400, damping: 35 }}
+          >
             <div className="flex items-center justify-between text-xs">
               <label htmlFor="speech-speed" className="font-medium text-slate-200">
                 Speaking Speed
@@ -242,9 +268,14 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
               }
               className="mt-3 h-2 w-full cursor-pointer accent-cyan-400"
             />
-          </div>
+          </motion.div>
 
-          <div className="flex flex-col justify-between gap-2.5">
+          <motion.div
+            className="flex flex-col justify-between gap-2.5"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.18, type: 'spring', stiffness: 400, damping: 35 }}
+          >
             <label className="glass-surface pressable flex min-h-[46px] cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs">
               <span className="font-medium text-slate-200">
                 Cardboard Clarity EQ
@@ -271,11 +302,16 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                 className="h-4 w-4 accent-cyan-400"
               />
             </label>
-          </div>
+          </motion.div>
         </div>
 
         {/* Custom Test Sentence */}
-        <div className="mt-4">
+        <motion.div
+          className="mt-4"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.22, duration: 0.2 }}
+        >
           <label htmlFor="test-sentence" className="block text-xs font-medium text-slate-300">
             Speaker Test Sentence
           </label>
@@ -286,11 +322,16 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
             onChange={(e) => setCustomTestText(e.target.value)}
             className="glass-input mt-1.5 min-h-[44px] w-full rounded-2xl px-4 py-2.5 text-sm text-slate-100"
           />
-        </div>
-      </section>
+        </motion.div>
+      </motion.section>
 
       {/* Four Primary Voice Profiles Grid */}
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <motion.section
+        className="grid grid-cols-1 gap-4 md:grid-cols-2"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.15, duration: 0.2 }}
+      >
         {voiceProfiles.map((voice) => {
           const isActive = settings.activeVoiceId === voice.id;
           const curated = DEFAULT_VOICE_PROFILES[voice.id];
@@ -305,6 +346,9 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
               className={`rounded-3xl p-5 transition-colors ${
                 isActive ? 'glass-panel-active' : 'glass-panel'
               }`}
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 35, delay: 0.05 * (voiceProfiles.indexOf(voice) + 1) }}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -316,10 +360,15 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                   </p>
                 </div>
                 {isActive && (
-                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-cyan-300">
+                  <motion.span
+                    className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-cyan-300"
+                    initial={{ scale: 0.8 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+                  >
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
                     Active
-                  </span>
+                  </motion.span>
                 )}
               </div>
 
@@ -357,19 +406,20 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                       Fish Audio reference_id
                     </label>
                     {isCustomId && (
-                      <button
+                      <motion.button
                         type="button"
                         onClick={() =>
                           onUpdateVoiceProfile(voice.id, {
                             provider: 'fish_audio',
                             fishAudioReferenceId: curated.fishAudioReferenceId,
                             fishAudioModelTitle: curated.fishAudioModelTitle,
-                          })
-                        }
-                        className="text-[11px] font-medium text-cyan-300 underline hover:text-cyan-200"
+                          })}
+                        className="pressable text-[11px] font-medium text-cyan-300 underline hover:text-cyan-200"
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
                       >
                         Reset default
-                      </button>
+                      </motion.button>
                     )}
                   </div>
                   <input
@@ -394,7 +444,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
               </div>
 
               <div className="mt-4 flex items-center gap-2.5">
-                <button
+                <motion.button
                   type="button"
                   onClick={() => onSelectVoice(voice.id)}
                   className={`pressable min-h-[46px] flex-1 rounded-2xl px-4 py-2 text-xs font-semibold whitespace-nowrap ${
@@ -402,29 +452,38 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                       ? 'bg-cyan-400 text-slate-950'
                       : 'glass-surface text-slate-100 hover:bg-white/10'
                   }`}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
                 >
                   {isActive ? 'Selected Voice' : 'Activate Voice'}
-                </button>
-                <button
+                </motion.button>
+                <motion.button
                   type="button"
                   onClick={() => onPreviewVoice(voice.id, customTestText)}
                   className="pressable glass-surface inline-flex min-h-[46px] items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-medium text-slate-100 hover:bg-white/10 whitespace-nowrap shrink-0"
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
                 >
                   <Play className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
                   <span>Preview</span>
-                </button>
+                </motion.button>
               </div>
             </motion.article>
           );
         })}
-      </section>
+      </motion.section>
 
       {/* Fish Audio API Key & Live Model Discovery */}
-      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+      <motion.section
+        className="glass-panel rounded-3xl p-5 sm:p-6"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 400, damping: 35, delay: 0.1 }}
+      >
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-100">
-              Fish Audio Integration &amp; Live Voice Discovery
+              Fish Audio Integration & Live Voice Discovery
             </h2>
             <p className="mt-1 text-xs text-slate-400">
               {fishAudioConfigured ? 'Server Fish Audio key active' : 'No server Fish Audio key yet (browser fallback active)'} · Model {settings.fishAudioModel}
@@ -443,10 +502,12 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
               placeholder={fishAudioConfigured ? 'Replace Fish Audio API key...' : 'Enter Fish Audio API key...'}
               className="glass-input min-h-[44px] w-full rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 sm:w-60"
             />
-            <button
+            <motion.button
               type="submit"
               disabled={savingKey || !fishKeyInput.trim()}
               className="pressable glass-surface inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium text-slate-100 hover:bg-white/10 disabled:opacity-40 whitespace-nowrap shrink-0"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
             >
               {keySavedFlash ? (
                 <Check className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
@@ -454,7 +515,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                 <KeyRound className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
               )}
               <span>{keySavedFlash ? 'Saved' : 'Save Key'}</span>
-            </button>
+            </motion.button>
           </form>
         </div>
 
@@ -492,30 +553,47 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                 </option>
               ))}
             </select>
-            <button
+            <motion.button
               type="submit"
               disabled={loadingCatalog}
               className="pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-cyan-500/20 px-4 py-2 text-xs font-semibold text-cyan-200 ring-1 ring-cyan-400/40 hover:bg-cyan-500/30 whitespace-nowrap shrink-0"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
             >
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{loadingCatalog ? 'Searching...' : 'Browse Fish Voices'}</span>
-            </button>
+            </motion.button>
           </div>
         </form>
 
         {catalogError && (
-          <p className="mt-3 text-xs text-amber-300">{catalogError}</p>
+          <motion.p
+            className="mt-3 text-xs text-amber-300"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            {catalogError}
+          </motion.p>
         )}
 
         {fishVoices.length > 0 && (
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <motion.div
+            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ staggerChildren: 0.04 }}
+          >
             {fishVoices.map((fv) => {
               const bound = boundIdFlash === fv.id;
               const isPlaying = playingSampleId === fv.id;
               return (
-                <div
+                <motion.div
                   key={fv.id}
                   className="glass-surface flex flex-col justify-between rounded-2xl p-4"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ type: 'spring', stiffness: 400, damping: 35 }}
+                  whileHover={{ y: -2 }}
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
@@ -527,37 +605,60 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                       </span>
                     </div>
                     <p className="mt-1 text-[11px] text-slate-400 line-clamp-2">
-                      {fv.description || fv.tags.join(' · ') || 'Fish Audio model'}
+                      {fv.description || fv.tags.join(' · ') || 'Fish Audio voice model'}
                     </p>
-                    <p className="mt-1.5 font-mono text-[10px] text-slate-500 truncate">
-                      {fv.id}
-                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {fv.languages.slice(0, 3).map((lang) => (
+                        <span
+                          key={lang}
+                          className="text-[10px] px-2 py-0.5 rounded bg-white/5 text-slate-400"
+                        >
+                          {lang}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                   <div className="mt-3 flex items-center gap-2">
-                    <button
+                    {fv.sampleAudioUrl && (
+                      <motion.button
+                        type="button"
+                        onClick={() => toggleSamplePreview(fv)}
+                        className={`pressable inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-medium ${
+                          isPlaying
+                            ? 'bg-rose-500/20 text-rose-200'
+                            : 'glass-surface text-slate-200 hover:bg-white/10'
+                        }`}
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                      >
+                        {isPlaying ? (
+                          <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Play className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+                        )}
+                        <span>{isPlaying ? 'Playing' : 'Preview'}</span>
+                      </motion.button>
+                    )}
+                    <motion.button
                       type="button"
                       onClick={() => handleBindFishVoice(fv)}
-                      className="pressable min-h-[44px] flex-1 rounded-xl bg-white/10 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25 whitespace-nowrap"
+                      className={`pressable flex-1 min-h-[36px] rounded-xl px-3 py-1.5 text-[11px] font-semibold ${
+                        bound
+                          ? 'bg-emerald-500/20 text-emerald-200'
+                          : 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/40'
+                      }`}
+                      whileHover={{ scale: 1.01 }}
+                      whileTap={{ scale: 0.99 }}
                     >
-                      {bound ? 'Bound!' : `Use for ${voiceProfiles.find((v) => v.id === assignTargetId)?.shortLabel}`}
-                    </button>
-                    {fv.sampleAudioUrl && (
-                      <button
-                        type="button"
-                        aria-label={isPlaying ? `Stop sample for ${fv.title}` : `Listen sample for ${fv.title}`}
-                        onClick={() => toggleSamplePreview(fv)}
-                        className="pressable glass-surface inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-cyan-300 hover:bg-white/10"
-                      >
-                        {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                      </button>
-                    )}
+                      {bound ? 'Bound!' : 'Bind Voice'}
+                    </motion.button>
                   </div>
-                </div>
+                </motion.div>
               );
             })}
-          </div>
+          </motion.div>
         )}
-      </section>
+      </motion.section>
     </div>
   );
 };

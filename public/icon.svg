@@ -1,9 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="96" fill="#0B0E14"/>
-  <rect x="24" y="24" width="464" height="464" rx="80" stroke="#1E293B" stroke-width="4"/>
-  <circle cx="256" cy="256" r="144" stroke="#06B6D4" stroke-width="14" stroke-opacity="0.3"/>
-  <circle cx="256" cy="256" r="102" stroke="#06B6D4" stroke-width="18"/>
-  <rect x="242" y="196" width="28" height="120" rx="14" fill="#22D3EE"/>
-  <rect x="194" y="224" width="24" height="64" rx="12" fill="#06B6D4"/>
-  <rect x="294" y="224" width="24" height="64" rx="12" fill="#06B6D4"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A0F1A"/>
+      <stop offset="100%" stop-color="#070B12"/>
+    </linearGradient>
+    <linearGradient id="cyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <!-- Background -->
+  <rect width="512" height="512" rx="128" fill="url(#bgGrad)"/>
+  <!-- Outer ring -->
+  <circle cx="256" cy="256" r="220" fill="none" stroke="url(#cyanGrad)" stroke-width="8" opacity="0.3"/>
+  <!-- Core ring -->
+  <circle cx="256" cy="256" r="160" fill="none" stroke="url(#cyanGrad)" stroke-width="16" stroke-dasharray="1005" stroke-dashoffset="250" filter="url(#glow)"/>
+  <!-- Inner accent -->
+  <circle cx="256" cy="256" r="80" fill="url(#cyanGrad)" opacity="0.15"/>
+  <!-- Center dot -->
+  <circle cx="256" cy="256" r="24" fill="url(#cyanGrad)" filter="url(#glow)"/>
+  <!-- Wave bars (listening indicator) -->
+  <g fill="url(#cyanGrad)" filter="url(#glow)">
+    <rect x="240" y="120" width="8" height="120" rx="4"/>
+    <rect x="256" y="100" width="8" height="140" rx="4"/>
+    <rect x="272" y="120" width="8" height="120" rx="4"/>
+    <rect x="288" y="130" width="8" height="110" rx="4"/>
+  </g>
 </svg>

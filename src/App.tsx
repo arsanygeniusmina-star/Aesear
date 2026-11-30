@@ -259,6 +259,7 @@ export default function App() {
       setConversations([
         {
           id: 'inspect-conv-1',
+          userId: 'inspect-user',
           title: 'Workshop Build Check',
           summary: 'Verifying Fish Audio and mobile glassmorphism',
           createdAt: now,
@@ -272,29 +273,30 @@ export default function App() {
           id: 'm1',
           conversationId: 'inspect-conv-1',
           role: 'user',
-          text: 'Hey ARSEAR, introduce yourself with your curated American voice.',
-          timestamp: now,
-          personality: 'friend',
+          content: 'Hey ARSEAR, introduce yourself with your curated American voice.',
+          createdAt: now,
+          personalityUsed: 'friend',
         },
         {
           id: 'm2',
           conversationId: 'inspect-conv-1',
           role: 'assistant',
-          text: 'Hey Arsany! Ready on my Android brain and cardboard chassis with crisp Fish Audio speech. Ask me anything or switch accents from the thumb strip below.',
-          timestamp: now,
-          personality: 'friend',
-          voiceId: 'american_male',
+          content: 'Hey Arsany! Ready on my Android brain and cardboard chassis with crisp Fish Audio speech. Ask me anything or switch accents from the thumb strip below.',
+          createdAt: now,
+          personalityUsed: 'friend',
+          voiceUsed: 'american_male',
         },
       ]);
       setMemories([
         {
           id: 'mem1',
+          userId: 'inspect-user',
           content: 'Arsany built ARSEAR with a cardboard body and an Android smartphone brain.',
-          category: 'identity',
+          category: 'context',
           importance: 5,
           createdAt: now,
           updatedAt: now,
-          source: 'manual',
+          sourceConversationId: null,
         },
       ]);
       return;
