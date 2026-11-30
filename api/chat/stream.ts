@@ -1,25 +1,22 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   streamAIResponse,
-} from '@src/server/aiService.ts';
-import {
-  getDefaultPreferredProvider,
-} from '@src/server/secretStore.ts';
-import { buildSystemPrompt, ARSEAR_DEFAULT_CREATION_DATE } from '@src/core/identity.ts';
-import { classifyPersonalityIntent } from '@src/core/personality.ts';
+} from '../../src/server/aiService.ts';
+import { buildSystemPrompt, ARSEAR_DEFAULT_CREATION_DATE } from '../../src/core/identity.ts';
+import { classifyPersonalityIntent } from '../../src/core/personality.ts';
 import {
   DEFAULT_VOICE_PROFILES,
   parseSpokenCommand,
   VOICE_ORDER,
-} from '@src/core/commands.ts';
-import { sanitizeForSpeech } from '@src/core/speechSanitizer.ts';
+} from '../../src/core/commands.ts';
+import { sanitizeForSpeech } from '../../src/core/speechSanitizer.ts';
 import {
   buildConversationSummary,
   evaluateDeduplication,
   extractCandidateMemories,
   retrieveRelevantMemories,
-} from '@src/core/memoryPipeline.ts';
-import { getEffectiveAIKey } from '@src/server/secretStore.ts';
+} from '../../src/core/memoryPipeline.ts';
+import { getEffectiveAIKey, getDefaultPreferredProvider } from '../../src/server/secretStore.ts';
 import type {
   AIProviderConfig,
   AIProviderId,
@@ -29,7 +26,7 @@ import type {
   MessageRecord,
   VoiceProfile,
   VoiceProfileId,
-} from '@src/core/types.ts';
+} from '../../src/core/types.ts';
 
 function getFallbackSettings(): AppSettings {
   return {

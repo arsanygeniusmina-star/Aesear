@@ -1,14 +1,14 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   PROVIDER_MODELS,
-} from '@src/server/aiService.ts';
+} from '../../src/server/aiService.ts';
 import {
   hasFishAudioApiKey,
-} from '@src/server/ttsService.ts';
+} from '../../src/server/ttsService.ts';
 import {
   getDefaultPreferredProvider,
   getServerAIKeySummaries,
-} from '@src/server/secretStore.ts';
+} from '../../src/server/secretStore.ts';
 
 export default function handler(_req: VercelRequest, res: VercelResponse) {
   res.json({

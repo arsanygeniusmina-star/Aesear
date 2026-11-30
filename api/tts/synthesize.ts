@@ -1,10 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   synthesizeWithFishAudio,
-} from '@src/server/ttsService.ts';
-import { sanitizeForSpeech } from '@src/core/speechSanitizer.ts';
-import { VOICE_ORDER } from '@src/core/commands.ts';
-import type { VoiceProfileId, VoiceProfile } from '@src/core/types.ts';
+} from '@src/server/ttsService';
+import { sanitizeForSpeech } from '@src/core/speechSanitizer';
+import { VOICE_ORDER } from '@src/core/commands';
+import type { VoiceProfileId, VoiceProfile } from '@src/core/types';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const { text, voiceId, voiceProfile, fishAudioModel, speed, volume } = req.body as {

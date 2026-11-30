@@ -1,11 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   hasFishAudioApiKey,
-} from '@src/server/ttsService.ts';
+} from '@src/server/ttsService';
 import {
   setServerSecret,
   getServerAIKeySummaries,
-} from '@src/server/secretStore.ts';
+} from '@src/server/secretStore';
 
 export default function handler(req: VercelRequest, res: VercelResponse) {
   const { apiKey } = req.body as { apiKey?: string };
