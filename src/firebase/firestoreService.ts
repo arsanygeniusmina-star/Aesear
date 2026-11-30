@@ -163,7 +163,7 @@ export async function ensureUserSeeded(
           (existingData.fishAudioReferenceId === '0c2e4726319a45069f5a9e48725db098' ||
             existingData.fishAudioModelTitle === 'Tutor Female RP · Fish Audio UK');
         if ((!existingData.fishAudioReferenceId && v.fishAudioReferenceId) || isLegacyBritishFemale) {
-          batch.update(doc(db, uid ? 'users' : 'users', uid, 'voiceProfiles', id), {
+          batch.update(doc(db, 'users', uid, 'voiceProfiles', id), {
             provider: 'fish_audio',
             fishAudioReferenceId: v.fishAudioReferenceId.slice(0, 128),
             fishAudioModelTitle: v.fishAudioModelTitle.slice(0, 120),
