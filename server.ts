@@ -68,7 +68,7 @@ function getFallbackSettings(): AppSettings {
   };
 }
 
-async function startServer() {
+function createApp() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
@@ -529,6 +529,13 @@ async function startServer() {
     }
   });
 
+  return app;
+}
+
+const app = createApp();
+export default app;
+
+async function startLocalServer() {
   const httpServer = http.createServer(app);
   const hmrDisabled = process.env.DISABLE_HMR === 'true';
 
@@ -577,6 +584,16 @@ async function startServer() {
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`ARSEAR server listening on http://0.0.0.0:${PORT}`);
+  });
+  httpServer.listen(PORT, '0.0.0.0', () => {
+    console.log(`ARSEAR server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+if (!process.env.VERCEL) {
+  startLocalServer().catch((err) => {
+    console.error('Failed to start ARSEAR server:', err);
+    process.exit(1);
   });
 }
 
