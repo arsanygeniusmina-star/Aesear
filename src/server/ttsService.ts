@@ -143,7 +143,7 @@ export async function synthesizeWithFishAudio(params: {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
-        model: params.fishAudioModel || 's2.1-pro',
+        model: params.fishAudioModel || 's2.1-pro-free',
       },
       body: JSON.stringify({
         text: params.text,

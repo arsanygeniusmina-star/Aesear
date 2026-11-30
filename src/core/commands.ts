@@ -64,10 +64,10 @@ export const DEFAULT_VOICE_PROFILES: Record<VoiceProfileId, VoiceProfile> = {
     accent: 'British English',
     langCode: 'en-GB',
     description:
-      'Warm, encouraging London RP British English female voice with clear articulation.',
+      'Friendly, clear, expressive British English conversational voice with a bright delivery.',
     provider: 'fish_audio',
-    fishAudioReferenceId: '0c2e4726319a45069f5a9e48725db098',
-    fishAudioModelTitle: 'Tutor Female RP · Fish Audio UK',
+    fishAudioReferenceId: 'b85455e9d73e492d95c554176a8913df',
+    fishAudioModelTitle: 'British Woman Accent · Fish Audio',
     browserVoiceHint: 'en-GB female',
     speed: 1.0,
     pitch: 1.04,
