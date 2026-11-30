@@ -1,6 +1,6 @@
-import app from '../server.ts';
+import app from '../src/server/app.ts';
 
-// Route every /api/* request through the existing Express API.
-// Use the explicit TypeScript extension so Vercel's ESM function bundler
-// resolves and bundles the server entrypoint instead of leaving a bare import.
-export default app;
+// Vercel Node.js function entrypoint. Keep local Vite startup out of this import graph.
+export default function handler(req: Parameters<typeof app>[0], res: Parameters<typeof app>[1]) {
+  return app(req, res);
+}
