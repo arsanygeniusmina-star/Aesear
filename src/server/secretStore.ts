@@ -76,18 +76,29 @@ export function getEnvKeyForProvider(provider: AIProviderId): string {
   return '';
 }
 
+export function getServerSecret(keyName: keyof SecretMap): string {
+  // On Vercel, file system is not persistent, so only use env vars
+  if (process.env.VERCEL) {
+    if (keyName === 'fish_audio_api_key') return process.env.FISH_AUDIO_API_KEY ?? '';
+    return '';
+  }
+  const map = readSecretMap();
+  return map[keyName] ?? '';
+}
+
 export function setServerSecret(
   keyName: keyof SecretMap,
   value: string
 ): void {
+  if (process.env.VERCEL) {
+    // On Vercel, we can't persist to filesystem. 
+    // Keys should be set via Vercel dashboard environment variables.
+    console.warn('setServerSecret called on Vercel - keys must be set via Vercel dashboard');
+    return;
+  }
   const current = readSecretMap();
   current[keyName] = value.trim();
   writeSecretMap(current);
-}
-
-export function getServerSecret(keyName: keyof SecretMap): string {
-  const map = readSecretMap();
-  return map[keyName] ?? '';
 }
 
 export function getEffectiveAIKey(provider: AIProviderId): {
@@ -143,4 +154,13 @@ export function getDefaultPreferredProvider(): AIProviderId {
   if (getEffectiveAIKey('nvidia').apiKey) return 'nvidia';
   if (getEffectiveAIKey('gemini').apiKey) return 'gemini';
   return 'gemini';
+}
+
+export function hasFishAudioApiKey(): boolean {
+  const key = process.env.FISH_AUDIO_API_KEY ?? getServerSecret('fish_audio_api_key');
+  return Boolean(key);
+}
+
+export function getFishAudioApiKey(): string {
+  return process.env.FISH_AUDIO_API_KEY ?? getServerSecret('fish_audio_api_key') ?? '';
 }
