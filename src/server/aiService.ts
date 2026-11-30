@@ -1,0 +1,328 @@
+import { GoogleGenAI } from '@google/genai';
+import type { AIProviderConfig, AIProviderId } from '../core/types.ts';
+import { getDefaultAIConfig, getEffectiveAIKey } from './secretStore.ts';
+
+export interface ModelCatalogItem {
+  id: string;
+  label: string;
+  contextWindow: string;
+}
+
+export const PROVIDER_MODELS: Record<AIProviderId, ModelCatalogItem[]> = {
+  openrouter: [
+    { id: 'openai/gpt-4o-mini', label: 'OpenAI GPT-4o Mini (Fast Voice)', contextWindow: '128k' },
+    { id: 'anthropic/claude-3.5-haiku', label: 'Claude 3.5 Haiku (Conversational)', contextWindow: '200k' },
+    { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (Low Latency)', contextWindow: '1M' },
+    { id: 'meta-llama/llama-3.3-70b-instruct', label: 'Llama 3.3 70B Instruct', contextWindow: '128k' },
+  ],
+  nvidia: [
+    { id: 'meta/llama-3.3-70b-instruct', label: 'NVIDIA NIM Llama 3.3 70B', contextWindow: '128k' },
+    { id: 'nvidia/llama-3.1-nemotron-70b-instruct', label: 'Llama 3.1 Nemotron 70B', contextWindow: '128k' },
+    { id: 'mistralai/mistral-large-2-instruct', label: 'Mistral Large 2 Instruct', contextWindow: '128k' },
+    { id: 'google/gemma-2-27b-it', label: 'Gemma 2 27B IT', contextWindow: '8k' },
+  ],
+  gemini: [
+    { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite (Ultra Fast)', contextWindow: '1M' },
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Low Latency)', contextWindow: '1M' },
+    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', contextWindow: '1M' },
+  ],
+};
+
+export interface ChatTurnMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface StreamCallbacks {
+  onToken: (delta: string) => void;
+  onDone: (fullText: string, usage?: { totalTokens?: number }) => void;
+}
+
+async function streamOpenAICompatible(params: {
+  url: string;
+  apiKey: string;
+  extraHeaders?: Record<string, string>;
+  config: AIProviderConfig;
+  systemPrompt: string;
+  messages: ChatTurnMessage[];
+  callbacks: StreamCallbacks;
+  signal?: AbortSignal;
+}): Promise<void> {
+  const { url, apiKey, extraHeaders, config, systemPrompt, messages, callbacks, signal } = params;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('AI request timed out')), config.timeoutMs);
+  if (signal) {
+    signal.addEventListener('abort', () => controller.abort(signal.reason), { once: true });
+  }
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        ...(extraHeaders ?? {}),
+      },
+      body: JSON.stringify({
+        model: config.model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          ...messages,
+        ],
+        temperature: config.temperature,
+        max_tokens: config.maxTokens,
+        stream: config.streaming,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      throw new Error(`Provider HTTP ${response.status}: ${errBody.slice(0, 240)}`);
+    }
+
+    if (!config.streaming || !response.body) {
+      const json = (await response.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+        usage?: { total_tokens?: number };
+      };
+      const text = json.choices?.[0]?.message?.content ?? '';
+      if (text) callbacks.onToken(text);
+      callbacks.onDone(text, { totalTokens: json.usage?.total_tokens });
+      return;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let fullText = '';
+    let totalTokens: number | undefined;
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line || !line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (payload === '[DONE]') continue;
+
+        try {
+          const parsed = JSON.parse(payload) as {
+            choices?: Array<{ delta?: { content?: string }; message?: { content?: string } }>;
+            usage?: { total_tokens?: number };
+          };
+          const delta =
+            parsed.choices?.[0]?.delta?.content ??
+            parsed.choices?.[0]?.message?.content ??
+            '';
+          if (delta) {
+            fullText += delta;
+            callbacks.onToken(delta);
+          }
+          if (parsed.usage?.total_tokens) {
+            totalTokens = parsed.usage.total_tokens;
+          }
+        } catch {
+          // Ignore partial keepalive comments
+        }
+      }
+    }
+
+    callbacks.onDone(fullText, { totalTokens });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function streamAIResponse(params: {
+  provider: AIProviderId;
+  providerConfig?: Partial<AIProviderConfig>;
+  systemPrompt: string;
+  messages: ChatTurnMessage[];
+  callbacks: StreamCallbacks;
+  signal?: AbortSignal;
+}): Promise<void> {
+  const { provider, providerConfig, systemPrompt, messages, callbacks, signal } = params;
+  const defaultCfg = getDefaultAIConfig(provider);
+  const config: AIProviderConfig = {
+    ...defaultCfg,
+    ...(providerConfig ?? {}),
+    provider,
+  };
+  const { apiKey } = getEffectiveAIKey(provider);
+
+  if (!apiKey) {
+    throw new Error(
+      `Missing API key for ${provider.toUpperCase()}. Configure it in AI Brain Settings or environment secrets.`
+    );
+  }
+
+  if (provider === 'openrouter') {
+    await streamOpenAICompatible({
+      url: 'https://openrouter.ai/api/v1/chat/completions',
+      apiKey,
+      extraHeaders: {
+        'HTTP-Referer': process.env.APP_URL || 'http://localhost:3000',
+        'X-Title': 'ARSEAR Companion Robot',
+      },
+      config,
+      systemPrompt,
+      messages,
+      callbacks,
+      signal,
+    });
+    return;
+  }
+
+  if (provider === 'nvidia') {
+    await streamOpenAICompatible({
+      url: 'https://integrate.api.nvidia.com/v1/chat/completions',
+      apiKey,
+      config,
+      systemPrompt,
+      messages,
+      callbacks,
+      signal,
+    });
+    return;
+  }
+
+  if (provider === 'gemini') {
+    const ai = new GoogleGenAI({ apiKey });
+    const contents = messages.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+
+    const primaryModel = config.model || 'gemini-3.1-flash-lite';
+    const candidateModels = Array.from(
+      new Set([primaryModel, 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen'])
+    );
+
+    let lastErr: unknown = null;
+    for (const modelName of candidateModels) {
+      if (signal?.aborted) break;
+      try {
+        const responseStream = await ai.models.generateContentStream({
+          model: modelName,
+          contents,
+          config: {
+            systemInstruction: systemPrompt,
+            temperature: config.temperature,
+            maxOutputTokens: config.maxTokens,
+          },
+        });
+
+        let fullText = '';
+        for await (const chunk of responseStream) {
+          if (signal?.aborted) break;
+          const partsText =
+            chunk.candidates?.[0]?.content?.parts
+              ?.map((p) => (typeof p.text === 'string' ? p.text : ''))
+              .join('') ?? '';
+          const text = chunk.text || partsText;
+          if (text) {
+            fullText += text;
+            callbacks.onToken(text);
+          }
+        }
+        if (!fullText && !signal?.aborted) {
+          const fallbackRes = await ai.models.generateContent({
+            model: modelName,
+            contents,
+            config: {
+              systemInstruction: systemPrompt,
+              temperature: config.temperature,
+              maxOutputTokens: config.maxTokens,
+            },
+          });
+          const fallbackText = fallbackRes.text ?? '';
+          if (fallbackText) {
+            fullText = fallbackText;
+            callbacks.onToken(fallbackText);
+          }
+        }
+        if (!fullText) {
+          throw new Error(`Model ${modelName} returned an empty response.`);
+        }
+        callbacks.onDone(fullText);
+        return;
+      } catch (err) {
+        lastErr = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/503|UNAVAILABLE|high demand|429/i.test(msg)) {
+          throw err;
+        }
+      }
+    }
+
+    throw lastErr instanceof Error ? lastErr : new Error('Gemini models temporarily unavailable.');
+  }
+
+  throw new Error(`Unsupported AI provider: ${provider}`);
+}
+
+export async function testAIProviderConnection(
+  provider: AIProviderId,
+  providerConfig?: Partial<AIProviderConfig>
+): Promise<{
+  ok: boolean;
+  provider: AIProviderId;
+  model: string;
+  latencyMs: number;
+  message: string;
+}> {
+  const started = Date.now();
+  const config = { ...getDefaultAIConfig(provider), ...(providerConfig ?? {}), provider };
+  const { apiKey } = getEffectiveAIKey(provider);
+
+  if (!apiKey) {
+    return {
+      ok: false,
+      provider,
+      model: config.model,
+      latencyMs: Date.now() - started,
+      message: `No API key configured for ${provider}.`,
+    };
+  }
+
+  try {
+    let reply = '';
+    await streamAIResponse({
+      provider,
+      providerConfig: config,
+      systemPrompt: 'You are ARSEAR. Reply with the single word: READY',
+      messages: [{ role: 'user', content: 'Connection check.' }],
+      callbacks: {
+        onToken: (t) => {
+          reply += t;
+        },
+        onDone: (full) => {
+          reply = full;
+        },
+      },
+    });
+    return {
+      ok: true,
+      provider,
+      model: config.model,
+      latencyMs: Date.now() - started,
+      message: `Connected (${reply.trim().slice(0, 40) || 'OK'})`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      provider,
+      model: config.model,
+      latencyMs: Date.now() - started,
+      message: err instanceof Error ? err.message : 'Connection test failed',
+    };
+  }
+}

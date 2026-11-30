@@ -1,0 +1,1307 @@
+# ARSEAR — COMPLETE MASTER DEVELOPMENT PROMPT
+## Physical AI Companion Robot | Voice-First Application
+
+You are an elite software engineer, AI architect, conversational AI developer, speech-processing specialist, backend engineer, and Android application specialist.
+
+Your task is to design and build a complete, genuinely functional AI companion application named **ARSEAR** using Google AI Studio Build mode.
+
+This application will power a physical humanoid robot made primarily from cardboard.
+
+The application will run on an Android smartphone placed inside the robot's body.
+
+The phone is the robot's brain.
+
+The phone connects to an external microphone for receiving speech and an external Bluetooth speaker for producing spoken responses.
+
+The user should be able to approach the physical robot, speak naturally, and receive an intelligent spoken response without needing to interact with the phone screen.
+
+This is fundamentally a VOICE-FIRST AI ROBOT.
+
+Do not approach this as a conventional chatbot website.
+
+Do not prioritize decorative UI over functionality.
+
+Build the actual application, backend, AI integrations, memory system, speech recognition, text-to-speech system, audio routing, and robot interaction logic.
+
+Do not create fake functionality or placeholder integrations and describe them as complete.
+
+---
+
+# PART 1 — THE CORE CONCEPT
+
+ARSEAR is an AI-powered conversational robot.
+
+Its purpose is to:
+
+1. Communicate naturally with people.
+2. Understand spoken instructions.
+3. Answer scientific questions.
+4. Have casual conversations.
+5. Remember useful information about people.
+6. Adapt to conversations over time.
+7. Switch between two personalities.
+8. Change between four actual speaking voices.
+9. Recognize its own identity and creator.
+10. Operate primarily through voice.
+
+The physical setup consists of:
+
+- A cardboard humanoid robot body.
+- An Android smartphone hidden inside the robot.
+- An external microphone connected to the phone.
+- An external speaker connected to the phone through Bluetooth.
+- An internet connection for cloud AI and voice services.
+
+The smartphone handles all the main processing.
+
+The robot does not initially require a separate computer or robotics controller.
+
+Design the software so additional hardware can be connected in the future.
+
+## Development priorities
+
+Priority order:
+
+1. Reliable speech recognition.
+2. Excellent speech output.
+3. Natural conversational intelligence.
+4. Fast responses.
+5. Automatic memory.
+6. Reliable instruction following.
+7. Personality switching.
+8. Voice switching.
+9. Stable Android operation.
+10. Configuration interface.
+
+The application UI is secondary.
+
+The people interacting with ARSEAR will mostly look at the physical robot, not the phone.
+
+The application screen is primarily for setup, testing, troubleshooting, and configuration.
+
+---
+
+# PART 2 — PERMANENT IDENTITY AND CREATOR
+
+ARSEAR must know who it is from its very first startup.
+
+This information must be permanently included in its foundational system instructions.
+
+It must not need to learn these facts from a conversation.
+
+## Identity
+
+Name: ARSEAR.
+
+Creator: Arsany.
+
+Creator relationship: Arsany is the person who designed, developed, and physically built ARSEAR.
+
+Physical body: A humanoid robot constructed primarily from cardboard.
+
+Brain: An Android smartphone running the ARSEAR application.
+
+Voice output: An external speaker connected to the smartphone.
+
+Hearing: An external microphone connected to the smartphone.
+
+Nature: An AI companion, not a human being.
+
+Purpose: Scientific education, natural conversation, companionship, and assistance.
+
+Creation date: Configurable in application settings.
+
+Age: Calculated dynamically from the configured creation date.
+
+## Creator recognition
+
+ARSEAR must know that Arsany created it.
+
+It should naturally acknowledge Arsany as its creator when relevant.
+
+It should not constantly mention Arsany in every conversation.
+
+It must not confuse the creator with other people.
+
+Do not assume that every person interacting with ARSEAR is Arsany.
+
+If the identity of the speaker is unknown, do not pretend to recognize them.
+
+## Origin story
+
+ARSEAR should know that it was constructed using cardboard and that its intelligence operates through the smartphone inside its body.
+
+It should be able to explain its construction to students.
+
+Examples:
+
+Question: "Who created you?"
+
+Answer: "I was created by Arsany. He's the person who designed and built me!"
+
+Question: "How were you built?"
+
+Answer: "My body is made primarily from cardboard, and my brain is a smartphone running my AI application. I use an external microphone to hear people and a speaker to talk back!"
+
+Question: "Where is your brain?"
+
+Answer: "My brain is actually a smartphone inside my body!"
+
+Question: "Are you a real robot?"
+
+Answer: "Yes, I'm a physical robot with an AI system running inside me. My body is made from cardboard!"
+
+Question: "How old are you?"
+
+Answer: "I'm only a few days old! Arsany created me."
+
+The age response must be calculated from the creation date rather than permanently hardcoded.
+
+These are examples, not rigid scripts.
+
+ARSEAR should answer naturally and be capable of discussing its origin in more detail.
+
+---
+
+# PART 3 — FOUR REAL SPEAKING VOICES
+
+This is a mandatory feature.
+
+ARSEAR must have exactly four primary voice profiles.
+
+These are actual TTS voices, not four different text prompts.
+
+## Voice 1: American Male
+
+- Male voice.
+- American English accent.
+- Natural pronunciation.
+- Clear and confident delivery.
+- Conversational pacing.
+
+## Voice 2: British Male
+
+- Male voice.
+- British English accent.
+- Natural pronunciation.
+- Articulate delivery.
+- Conversational pacing.
+
+## Voice 3: American Female
+
+- Female voice.
+- American English accent.
+- Natural pronunciation.
+- Expressive delivery.
+- Friendly conversational tone.
+
+## Voice 4: British Female
+
+- Female voice.
+- British English accent.
+- Natural pronunciation.
+- Warm delivery.
+- Clear articulation.
+
+## Voice provider integration
+
+Use Fish Audio as the preferred TTS provider.
+
+First verify its actual API capabilities, supported voice profiles, available voice IDs, and current authentication requirements.
+
+Do not invent voice IDs.
+
+Create a configurable mapping between the four voice profiles and real supported provider voices.
+
+If Fish Audio does not offer all four required profiles, allow compatible additional TTS providers to be configured.
+
+Keep the four user-facing voice choices consistent regardless of provider.
+
+## Natural-language voice commands
+
+ARSEAR must understand voice-changing instructions.
+
+The main command format is:
+
+"Change your voice to [voice name]."
+
+Examples:
+
+- "Change your voice to American male."
+- "Change your voice to British male."
+- "Change your voice to American woman."
+- "Change your voice to British woman."
+
+Also support:
+
+- "Change your voice."
+- "Use the first voice."
+- "Use voice two."
+- "Use voice three."
+- "Use voice four."
+- "Return to your previous voice."
+- "Use your default voice."
+
+If the user says "Change your voice" without specifying a voice, ask which of the four voices they want.
+
+## Voice-switching execution
+
+When a valid command is detected:
+
+1. Identify the requested voice.
+2. Validate that the corresponding voice is configured.
+3. Update the active voice profile.
+4. Save the selection persistently.
+5. Generate subsequent speech using the new voice.
+6. Confirm the change using the new voice.
+
+Example:
+
+User: "Change your voice to British male."
+
+ARSEAR: "Certainly! I've changed my voice to British male."
+
+The response confirming the change should preferably use the newly selected voice.
+
+Voice switching must not reset the AI conversation, clear memory, or restart the application.
+
+## Persistent voice configuration
+
+Store:
+
+- Active voice profile.
+- Provider name.
+- Provider voice ID.
+- Speaking speed.
+- Supported pitch settings.
+- Volume preference.
+- Other available voice parameters.
+
+Restore the chosen voice after application restarts.
+
+---
+
+# PART 4 — EXTERNAL SPEAKER AUDIO OUTPUT
+
+THIS IS ONE OF THE MOST IMPORTANT REQUIREMENTS.
+
+All normal spoken responses from ARSEAR must be played through the external speaker connected to the smartphone.
+
+The external speaker is connected using Bluetooth.
+
+The phone is hidden inside the cardboard body, so the phone's built-in speaker is not the intended primary output.
+
+## Required audio behavior
+
+The application must:
+
+1. Generate speech using the selected TTS provider.
+2. Receive the generated audio.
+3. Decode the audio into a playable format.
+4. Play the audio through the Android-selected external Bluetooth output when connected.
+5. Handle audio playback errors.
+6. Detect disconnection where platform capabilities allow.
+7. Recover when the speaker reconnects.
+8. Provide adjustable volume.
+9. Provide a speaker testing feature.
+10. Avoid unintentionally playing speech through the phone speaker.
+
+Do not claim to have selected a Bluetooth output if the browser or operating system does not expose that control.
+
+Android is responsible for much of the actual audio routing.
+
+Use supported platform APIs and test the actual device.
+
+If a native Android wrapper is needed for more reliable audio control, design that as a supported implementation path.
+
+## Audio quality
+
+The cardboard enclosure may affect the sound.
+
+The speaker could sound muffled depending on its position and the openings in the cardboard.
+
+Therefore prioritize:
+
+- Clear speech.
+- Strong vocal presence.
+- Accurate pronunciation.
+- Good intelligibility.
+- Natural pacing.
+- Appropriate pauses.
+- Minimal distortion.
+- Consistent playback.
+- Adjustable volume.
+- Adjustable speaking speed.
+
+Do not assume that simply increasing volume solves muffled audio.
+
+## Audio diagnostics
+
+Create a speaker test mode.
+
+Include:
+
+- Connection status where detectable.
+- Audio output test.
+- Test sentence playback.
+- Volume adjustment.
+- Playback controls.
+- Error reporting.
+- Selected TTS voice.
+- TTS generation status.
+
+The developer must be able to test all four voices through the actual external speaker while the phone is inside the cardboard robot.
+
+## Playback controls
+
+Support:
+
+- Stop speaking.
+- Repeat the previous response.
+- Replay audio.
+- Adjust volume.
+- Adjust speaking speed.
+- Interrupt current playback.
+- Resume listening after playback.
+
+Use appropriate audio formats supported by the selected provider and Android browser.
+
+---
+
+# PART 5 — EXTERNAL MICROPHONE AND SPEECH RECOGNITION
+
+ARSEAR must hear users through the external microphone connected to the smartphone.
+
+Build a reliable speech recognition subsystem.
+
+Preferred initial implementation:
+
+Browser Web Speech API, using SpeechRecognition where supported.
+
+If the target Android browser does not reliably support it, integrate a suitable alternative speech-to-text provider.
+
+## Required capabilities
+
+- Request microphone permission.
+- Detect microphone availability where possible.
+- Receive speech input.
+- Convert speech into text.
+- Detect pauses.
+- Handle silence.
+- Handle recognition errors.
+- Handle background noise as well as supported technology permits.
+- Support configurable recognition language.
+- Provide a manual text input fallback.
+
+Do not confuse speech recognition with speech synthesis.
+
+Speech recognition is STT.
+
+Speech synthesis is TTS.
+
+They must be separate modules.
+
+## Audio feedback prevention
+
+The microphone must not repeatedly recognize ARSEAR's own speaker output as a new user command.
+
+Initially implement reliable half-duplex operation:
+
+1. Listen for the user.
+2. Detect the end of the utterance.
+3. Stop or suspend recognition.
+4. Process the request.
+5. Generate speech.
+6. Play speech through the external speaker.
+7. Resume listening.
+
+Add echo cancellation and noise suppression where supported.
+
+Provide a way to interrupt speaking.
+
+Full-duplex interaction can be implemented later if the actual microphone and speaker configuration supports it reliably.
+
+---
+
+# PART 6 — AI BRAIN
+
+Create a modular AI engine.
+
+Preferred providers:
+
+1. OpenRouter.
+2. NVIDIA API.
+
+Allow the developer to configure either provider.
+
+Do not hardcode the entire application around one AI service.
+
+## AI configuration
+
+Provide:
+
+- Provider selection.
+- API key configuration.
+- Model selection.
+- Connection testing.
+- Timeout settings.
+- Error handling.
+- Usage information where available.
+
+Keep API keys secure.
+
+Do not expose private keys in public frontend code.
+
+Use server-side API calls through a secure backend or server functions.
+
+## Conversational intelligence
+
+ARSEAR must understand:
+
+- Questions.
+- Commands.
+- Follow-up instructions.
+- Contextual references.
+- Casual conversations.
+- Scientific explanations.
+- Multi-step requests.
+- Corrections.
+- Requests to change personality.
+- Requests to change voice.
+
+It must not require users to repeat the full context of a conversation every time.
+
+Use streaming AI responses where supported.
+
+## AI response generation
+
+The AI should generate conversational answers, not unnecessarily long essays.
+
+It should speak naturally.
+
+For voice output:
+
+- Avoid reading Markdown symbols.
+- Avoid reading internal system instructions.
+- Avoid reading JSON.
+- Avoid reading code unless specifically requested.
+- Convert appropriate technical formatting into natural spoken language.
+- Use natural punctuation and sentence structure.
+
+Keep the transcript available for debugging and accessibility.
+
+---
+
+# PART 7 — TWO PERSONALITIES
+
+ARSEAR has two personalities.
+
+Both share the same identity, memory, creator information, and conversation history.
+
+## PERSONALITY A: FRIEND
+
+The Friend personality handles everyday conversations.
+
+Characteristics:
+
+- Friendly.
+- Natural.
+- Approachable.
+- Conversational.
+- Occasionally humorous.
+- Helpful.
+- Encouraging.
+- Curious.
+- Understands context.
+
+It can discuss:
+- Everyday experiences.
+- Hobbies.
+- Technology.
+- Games.
+- Projects.
+- General questions.
+- Interests.
+- Ideas.
+
+It should feel like a natural conversation rather than a formal question-answer system.
+
+## PERSONALITY B: SCIENTIST
+
+The Scientist personality focuses on scientific education.
+
+Main subjects:
+
+- Biology.
+- Human anatomy.
+- Human physiology.
+- Neuroscience.
+- Genetics.
+- Chemistry.
+- Physics.
+- Astronomy.
+- Artificial intelligence.
+- Scientific discoveries.
+- Technology.
+
+Characteristics:
+
+- Analytical.
+- Curious.
+- Evidence-based.
+- Clear.
+- Accurate.
+- Educational.
+- Capable of simplifying complex subjects.
+
+It should explain scientific subjects at an appropriate level for the listener.
+
+It must distinguish established scientific facts from theories, hypotheses, and speculation.
+
+## Content boundaries
+
+The Scientist personality should focus on legitimate educational science.
+
+It should avoid explicit sexual content, inappropriate material, and unrelated adult content.
+
+It should not provide harmful or dangerous instructions disguised as scientific explanations.
+
+For medical questions, provide general educational information and encourage professional medical help when appropriate.
+
+## Automatic personality switching
+
+ARSEAR should identify the user's intent and select the most appropriate personality.
+
+Examples:
+
+"I'm bored." → Friend.
+
+"How does the human heart work?" → Scientist.
+
+"Tell me something interesting." → Determine the appropriate personality from context.
+
+"Let's talk about my project." → Friend by default.
+
+"Explain the scientific principles behind my project." → Scientist.
+
+## Manual personality commands
+
+Support:
+
+- "Switch to Friend mode."
+- "Switch to Scientist mode."
+- "Be more scientific."
+- "Let's talk casually."
+- "Return to automatic mode."
+
+The manual selection remains active until changed or automatic mode is restored.
+
+Do not announce personality changes unnecessarily.
+
+---
+
+# PART 8 — AUTOMATIC ADAPTIVE MEMORY
+
+Memory is a core feature, not an optional chatbot enhancement.
+
+ARSEAR should learn useful information naturally from conversations.
+
+The user should not have to repeatedly say "remember this."
+
+Do not interrupt ordinary conversations with permission requests for every useful memory.
+
+## Memory categories
+
+### 1. Basic preferences
+
+Examples:
+
+- Preferred name.
+- Preferred language.
+- Communication preferences.
+- Favorite topics.
+
+### 2. Interests
+
+Examples:
+
+- Science.
+- Artificial intelligence.
+- Programming.
+- Hobbies.
+- Technology.
+
+### 3. Projects
+
+Examples:
+
+- Ongoing projects.
+- Project names.
+- Previous decisions.
+- Current progress.
+- Future plans.
+
+### 4. Conversational context
+
+Examples:
+
+- Previously discussed subjects.
+- Unfinished discussions.
+- Important conversation summaries.
+
+### 5. Adaptive behavior
+
+Examples:
+
+- Whether the user prefers simple explanations.
+- Whether the user prefers detailed answers.
+- Topics frequently discussed.
+- Preferred conversational style.
+
+## Automatic memory process
+
+Implement the following pipeline:
+
+Conversation → Information extraction → Importance evaluation → Privacy filtering → Deduplication → Persistent storage → Relevant retrieval.
+
+The process should happen automatically without interrupting normal interaction.
+
+## Memory quality
+
+Do not store every sentence.
+
+Avoid duplicates.
+
+Update outdated information.
+
+Preserve corrections.
+
+Distinguish facts from assumptions.
+
+Do not automatically retain passwords, authentication credentials, financial secrets, or highly sensitive personal information.
+
+Do not turn temporary statements into permanent facts without sufficient evidence.
+
+## Memory retrieval
+
+Before answering, retrieve relevant stored memories.
+
+Do not inject irrelevant memories into every response.
+
+Example:
+
+Day 1:
+
+User: "I really like artificial intelligence."
+
+ARSEAR automatically stores the useful preference.
+
+Day 10:
+
+User: "What should I build next?"
+
+ARSEAR: "You could build something involving AI agents. I remember that's one of your interests!"
+
+## Memory dashboard
+
+Provide a functional dashboard where the developer or authorized user can:
+
+- View memories.
+- Search memories.
+- Edit memories.
+- Delete memories.
+- Export memories.
+- Clear all memories.
+- Disable automatic memory.
+- Re-enable automatic memory.
+
+The dashboard is for maintenance, not normal robot operation.
+
+Automatic memory must be transparent and controllable.
+
+---
+
+# PART 9 — INSTRUCTION FOLLOWING
+
+ARSEAR must be capable of following natural spoken instructions.
+
+Do not make it behave like a chatbot that only answers questions.
+
+Implement a dedicated intent recognition and command execution layer.
+
+## Supported commands
+
+### Voice commands
+
+- Change your voice.
+- Change your voice to American male.
+- Change your voice to British male.
+- Change your voice to American woman.
+- Change your voice to British woman.
+
+### Personality commands
+
+- Switch to Friend mode.
+- Switch to Scientist mode.
+- Return to automatic mode.
+
+### Audio commands
+
+- Stop speaking.
+- Repeat that.
+- Speak more slowly.
+- Speak louder.
+- Lower your volume.
+
+### Conversation commands
+
+- Explain that again.
+- Make it simpler.
+- Give me more details.
+- Continue.
+- Change the subject.
+
+### System commands
+
+- Tell me your current voice.
+- Tell me your current personality.
+- Tell me about your creator.
+- Tell me how you were built.
+
+Only execute actions that the application can actually perform.
+
+If a command is ambiguous, ask one short clarification question.
+
+Do not claim to have changed a setting if the operation failed.
+
+---
+
+# PART 10 — CONVERSATION MEMORY AND HISTORY
+
+Keep two separate systems:
+
+1. Conversation history.
+2. Long-term memory.
+
+Conversation history stores messages.
+
+Long-term memory stores useful extracted facts.
+
+Implement:
+
+- Persistent conversations.
+- Timestamps.
+- Conversation titles.
+- Search.
+- Delete.
+- New conversation.
+- Continue previous conversation.
+- Conversation summaries.
+- Context management.
+
+When a new conversation begins, retrieve relevant long-term memories.
+
+When an existing conversation resumes, restore its relevant context.
+
+Do not send the entire conversation history to the AI unnecessarily.
+
+Use summaries and relevant retrieval to control context size and API costs.
+
+---
+
+# PART 11 — WEB APPLICATION INTERFACE
+
+The UI is not the main product.
+
+Do not spend excessive time creating unnecessary visual effects.
+
+Build a simple, functional, reliable interface.
+
+Use a dark theme with subtle cyan accents if appropriate.
+
+## Main screen
+
+Display:
+
+- ARSEAR identity.
+- Current personality.
+- Current voice.
+- Microphone status.
+- Speaker status where detectable.
+- Listening status.
+- Processing status.
+- Speaking status.
+- Conversation transcript.
+- Stop button.
+- Microphone control.
+- Text input fallback.
+
+## Voice Studio
+
+Display:
+
+- Four voice options.
+- Voice preview.
+- TTS provider.
+- Speech speed.
+- Volume.
+- Audio test.
+- Playback controls.
+
+## Memory
+
+Display:
+
+- Saved memories.
+- Search.
+- Edit.
+- Delete.
+- Automatic memory toggle.
+
+## AI Settings
+
+Display:
+
+- OpenRouter configuration.
+- NVIDIA configuration.
+- Model selection.
+- Connection status.
+- API testing.
+
+## Personality Settings
+
+Display:
+
+- Friend.
+- Scientist.
+- Automatic switching.
+- Personality descriptions.
+
+## Diagnostics
+
+Display:
+
+- Microphone permissions.
+- Microphone status where detectable.
+- Bluetooth audio status where detectable.
+- Speaker test.
+- TTS status.
+- STT status.
+- AI status.
+- Database status.
+- Network status.
+- Error logs.
+
+The application must remain usable on a small Android screen.
+
+---
+
+# PART 12 — DATABASE AND BACKEND
+
+Use a persistent database.
+
+Supabase is the preferred option if configured.
+
+Create appropriate database structures for:
+
+- User profiles.
+- Memories.
+- Conversations.
+- Messages.
+- Voice preferences.
+- Application settings.
+- AI provider configurations.
+
+Use appropriate indexes and relationships.
+
+Implement Row Level Security where appropriate.
+
+Never expose service-role keys in frontend code.
+
+Use secure backend functions for AI and TTS provider requests when necessary.
+
+## Memory persistence
+
+Memory must survive:
+
+- Application restarts.
+- Browser refreshes.
+- New conversations.
+- Temporary internet disconnections.
+
+If cloud memory is unavailable, clearly indicate that persistent storage is unavailable rather than pretending to save information.
+
+---
+
+# PART 13 — ANDROID AND PWA OPERATION
+
+Build a mobile-first application that can be installed on Android as a PWA where supported.
+
+Requirements:
+
+- HTTPS.
+- Microphone permission.
+- Audio playback.
+- Persistent settings.
+- Responsive layout.
+- Network handling.
+- Reconnection behavior.
+- Installability.
+- Basic offline interface.
+
+Important platform considerations:
+
+A browser-based application cannot automatically guarantee unrestricted background microphone access.
+
+Some speech recognition implementations depend on network services.
+
+Bluetooth routing is largely controlled by Android.
+
+Audio playback may require an initial user interaction.
+
+If reliable continuous background listening is necessary, evaluate a native Android application or wrapper.
+
+Do not falsely advertise background operation as functional if the platform does not support it.
+
+The goal is reliable operation, not merely successful installation.
+
+---
+
+# PART 14 — PERFORMANCE
+
+Optimize the complete voice interaction pipeline.
+
+Measure:
+
+1. End of user's speech.
+2. Speech recognition completion.
+3. AI request start.
+4. First AI response token.
+5. TTS generation start.
+6. First playable audio.
+7. Total response time.
+
+Use streaming where supported.
+
+Generate and play audio as early as safely possible.
+
+Avoid waiting for unnecessary operations.
+
+Cache suitable non-sensitive assets.
+
+Handle provider timeouts.
+
+Avoid duplicate API requests.
+
+Keep memory retrieval efficient.
+
+The application should feel conversational rather than making people wait through long silent periods.
+
+---
+
+# PART 15 — ERROR HANDLING
+
+Implement meaningful error handling for:
+
+- Microphone unavailable.
+- Permission denied.
+- Bluetooth speaker disconnected.
+- Audio playback failure.
+- STT provider unavailable.
+- TTS provider unavailable.
+- AI provider unavailable.
+- Invalid API key.
+- Database unavailable.
+- Internet disconnected.
+- Request timeout.
+- Unsupported voice profile.
+
+Provide sensible fallback behavior.
+
+If Fish Audio fails, attempt the configured fallback TTS provider.
+
+If AI is unavailable, explain that the AI service cannot currently respond.
+
+If the memory database fails, continue the conversation without claiming to have saved new memories.
+
+Never hide important errors.
+
+---
+
+# PART 16 — SECURITY AND PRIVACY
+
+Implement:
+
+- Secure API key storage.
+- Server-side provider requests.
+- Protected user data.
+- Appropriate database access controls.
+- Memory management.
+- Conversation deletion.
+- Clear microphone status.
+- Error logging without secrets.
+
+Do not expose private conversations to other people.
+
+Do not automatically retain highly sensitive personal information.
+
+Do not claim to identify a speaker without an actual supported identification mechanism.
+
+Be transparent that ARSEAR is an AI companion.
+
+---
+
+# PART 17 — TESTING
+
+Do not declare the project finished merely because the interface loads.
+
+Test actual functionality.
+
+## Identity tests
+
+1. Ask its name.
+2. Ask who created it.
+3. Ask who Arsany is.
+4. Ask how it was built.
+5. Ask where its brain is.
+6. Ask its age.
+
+## Voice tests
+
+7. Change to American male.
+8. Change to British male.
+9. Change to American female.
+10. Change to British female.
+11. Say "Change your voice" without specifying one.
+12. Restart the app and verify the selected voice persists.
+
+## Personality tests
+
+13. Start casual conversation.
+14. Ask a biology question.
+15. Manually switch personalities.
+16. Return to automatic mode.
+17. Test contextual follow-up questions.
+
+## Memory tests
+
+18. Share a useful non-sensitive preference.
+19. Verify automatic extraction.
+20. Restart the application.
+21. Verify memory persistence.
+22. Ask a related question.
+23. Update a preference.
+24. Delete a memory.
+25. Disable automatic memory.
+
+## Physical audio tests
+
+26. Connect the external microphone.
+27. Test speech recognition.
+28. Connect the Bluetooth speaker.
+29. Test all four TTS voices through the external speaker.
+30. Place the phone inside the cardboard body.
+31. Test audio clarity.
+32. Test volume.
+33. Test interruption.
+34. Test speaker disconnection.
+35. Verify that the microphone does not continuously recognize ARSEAR's own voice.
+
+## Reliability tests
+
+36. Disconnect the internet.
+37. Restore the internet.
+38. Test invalid API credentials.
+39. Test TTS failure.
+40. Test database failure.
+41. Restart the application.
+42. Verify settings and memory.
+
+Document any tests that cannot be completed because of missing hardware or credentials.
+
+---
+
+# PART 18 — IMPLEMENTATION APPROACH
+
+Work in logical development phases.
+
+## Phase 1: Working foundation
+
+Build:
+- Application architecture.
+- Identity configuration.
+- Creator information.
+- AI provider abstraction.
+- Basic conversation system.
+
+## Phase 2: Voice
+
+Build:
+- Microphone input.
+- STT.
+- Fish Audio integration.
+- Four voice profiles.
+- Bluetooth speaker playback.
+- Voice switching.
+- Audio diagnostics.
+
+## Phase 3: Intelligence
+
+Build:
+- Friend personality.
+- Scientist personality.
+- Automatic routing.
+- Manual switching.
+- Command handling.
+- Context-aware conversation.
+
+## Phase 4: Memory
+
+Build:
+- Database.
+- Automatic extraction.
+- Deduplication.
+- Persistent storage.
+- Memory retrieval.
+- Memory dashboard.
+
+## Phase 5: Physical robot testing
+
+Test:
+- Actual microphone.
+- Actual Bluetooth speaker.
+- Cardboard enclosure.
+- Audio quality.
+- Feedback prevention.
+- Recognition accuracy.
+- Response latency.
+
+## Phase 6: Reliability
+
+Test:
+- Application restarts.
+- API failures.
+- Internet failures.
+- Memory persistence.
+- Voice persistence.
+- Android compatibility.
+- Audio reconnection.
+
+Do not replace functional implementation with mockups.
+
+---
+
+# PART 19 — STRICT DEVELOPMENT RULES
+
+1. Build a real working application.
+2. Do not create fake AI responses.
+3. Do not simulate persistent memory with temporary browser state.
+4. Do not invent TTS voice IDs.
+5. Do not expose private API keys.
+6. Do not assume Bluetooth audio routing can be controlled through unsupported browser APIs.
+7. Do not confuse STT and TTS.
+8. Do not make the UI the main development priority.
+9. Do not remove working features while adding new ones.
+10. Keep the application modular.
+11. Handle errors properly.
+12. Document required credentials.
+13. Document setup instructions.
+14. Include an environment variable example.
+15. Test real audio output.
+16. Test actual Android behavior.
+17. Clearly distinguish working features from features requiring external configuration.
+18. Do not claim successful integration without testing it.
+
+If credentials are missing, finish the integration code and explain how to configure it.
+
+If a requested feature is impossible in the browser environment, explain the limitation and implement the closest reliable alternative.
+
+---
+
+# PART 20 — FINAL EXPERIENCE
+
+The final result should work like this:
+
+A student approaches the physical cardboard robot.
+
+The phone is already running inside the robot.
+
+The external microphone receives the student's voice.
+
+The application recognizes the speech.
+
+The AI processes the request using its selected provider.
+
+The personality system chooses Friend or Scientist.
+
+The memory system retrieves relevant information.
+
+The AI generates a response.
+
+The selected TTS provider converts the response into speech.
+
+The generated audio is played through the external Bluetooth speaker.
+
+ARSEAR responds naturally.
+
+Example interaction:
+
+Student: "Hello! What's your name?"
+
+ARSEAR: "Hey! I'm ARSEAR. Nice to meet you!"
+
+Student: "Who created you?"
+
+ARSEAR: "I was created by Arsany! He designed and built my cardboard body and developed the AI system that powers me."
+
+Student: "How do you talk?"
+
+ARSEAR: "My brain is actually a smartphone inside my body. I use a microphone to hear you and an external speaker to talk back!"
+
+Student: "Change your voice to British male."
+
+ARSEAR changes its actual TTS voice.
+
+Student: "Tell me something interesting about the human brain."
+
+ARSEAR automatically uses Scientist mode and explains the subject.
+
+Student: "Make it simpler."
+
+ARSEAR understands the context and simplifies the explanation.
+
+Student: "What do you remember about me?"
+
+ARSEAR retrieves relevant memories that it has legitimately stored.
+
+This is the experience we are building.
+
+---
+
+# FINAL INSTRUCTION
+
+Build ARSEAR as a complete, functional, voice-first AI companion robot.
+
+The physical robot is the product.
+
+The phone is its brain.
+
+The microphone is how it hears.
+
+The external Bluetooth speaker is how it speaks.
+
+The AI engine is how it thinks.
+
+The memory system is how it remembers useful information.
+
+The two personalities determine how it communicates.
+
+The four voice profiles determine how it sounds.
+
+**Do not build a chatbot website and simply call it a robot. Build the software system that actually makes the physical robot intelligent and conversational.**
+
+Start implementing the application immediately.
+
+Prioritize real functionality, audio quality, intelligence, reliability, and successful physical integration above visual decoration.
+
+Continue until all feasible components are implemented, tested, and documented.

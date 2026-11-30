@@ -1,0 +1,563 @@
+import React, { useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  Play,
+  Pause,
+  Search,
+  Square,
+  RotateCcw,
+  Check,
+  Volume2,
+  KeyRound,
+  Sparkles,
+} from 'lucide-react';
+import { DEFAULT_VOICE_PROFILES } from '../core/commands.ts';
+import type { AppSettings, VoiceProfile, VoiceProfileId } from '../core/types.ts';
+
+interface FishVoiceResult {
+  id: string;
+  title: string;
+  description: string;
+  tags: string[];
+  languages: string[];
+  authorName: string;
+  taskCount: number;
+  sampleAudioUrl?: string;
+}
+
+interface VoiceStudioViewProps {
+  settings: AppSettings;
+  voiceProfiles: VoiceProfile[];
+  fishAudioConfigured: boolean;
+  onSelectVoice: (id: VoiceProfileId) => void;
+  onPreviewVoice: (id: VoiceProfileId, testSentence?: string) => void;
+  onTestAllVoices: () => void;
+  onStopPlayback: () => void;
+  onReplayLast: () => void;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onUpdateVoiceProfile: (id: VoiceProfileId, patch: Partial<VoiceProfile>) => void;
+  onResetVoicesToDefaults: () => Promise<void>;
+  onSaveFishApiKey: (apiKey: string) => Promise<void>;
+}
+
+export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
+  settings,
+  voiceProfiles,
+  fishAudioConfigured,
+  onSelectVoice,
+  onPreviewVoice,
+  onTestAllVoices,
+  onStopPlayback,
+  onReplayLast,
+  onUpdateSettings,
+  onUpdateVoiceProfile,
+  onResetVoicesToDefaults,
+  onSaveFishApiKey,
+}) => {
+  const [fishKeyInput, setFishKeyInput] = useState('');
+  const [savingKey, setSavingKey] = useState(false);
+  const [keySavedFlash, setKeySavedFlash] = useState(false);
+  const [resetFlash, setResetFlash] = useState(false);
+  const [boundIdFlash, setBoundIdFlash] = useState<string | null>(null);
+  const [playingSampleId, setPlayingSampleId] = useState<string | null>(null);
+  const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const [fishQuery, setFishQuery] = useState('english');
+  const [fishVoices, setFishVoices] = useState<FishVoiceResult[]>([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [assignTargetId, setAssignTargetId] = useState<VoiceProfileId>('american_male');
+  const [customTestText, setCustomTestText] = useState(
+    'Hello! This is ARSEAR testing speech clarity through the external Bluetooth speaker.'
+  );
+
+  const handleSaveFishKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingKey(true);
+    try {
+      await onSaveFishApiKey(fishKeyInput);
+      setFishKeyInput('');
+      setKeySavedFlash(true);
+      setTimeout(() => setKeySavedFlash(false), 1800);
+    } finally {
+      setSavingKey(false);
+    }
+  };
+
+  const handleResetDefaults = async () => {
+    await onResetVoicesToDefaults();
+    setResetFlash(true);
+    setTimeout(() => setResetFlash(false), 1800);
+  };
+
+  const handleSearchFishVoices = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setLoadingCatalog(true);
+    setCatalogError(null);
+    try {
+      const res = await fetch(
+        `/api/tts/fish/voices?q=${encodeURIComponent(fishQuery)}&language=en`
+      );
+      const data = (await res.json()) as {
+        voices?: FishVoiceResult[];
+        error?: string;
+      };
+      if (data.error) {
+        setCatalogError(data.error);
+      }
+      setFishVoices(data.voices ?? []);
+    } catch (err) {
+      setCatalogError(
+        err instanceof Error ? err.message : 'Unable to reach Fish Audio voice catalog.'
+      );
+    } finally {
+      setLoadingCatalog(false);
+    }
+  };
+
+  const handleBindFishVoice = (voice: FishVoiceResult) => {
+    onUpdateVoiceProfile(assignTargetId, {
+      provider: 'fish_audio',
+      fishAudioReferenceId: voice.id,
+      fishAudioModelTitle: voice.title,
+    });
+    setBoundIdFlash(voice.id);
+    setTimeout(() => setBoundIdFlash(null), 1600);
+  };
+
+  const toggleSamplePreview = (fv: FishVoiceResult) => {
+    if (!fv.sampleAudioUrl) return;
+    if (playingSampleId === fv.id) {
+      sampleAudioRef.current?.pause();
+      setPlayingSampleId(null);
+      return;
+    }
+    if (sampleAudioRef.current) {
+      sampleAudioRef.current.pause();
+    }
+    const audio = new Audio(fv.sampleAudioUrl);
+    sampleAudioRef.current = audio;
+    setPlayingSampleId(fv.id);
+    audio.onended = () => setPlayingSampleId(null);
+    audio.onerror = () => setPlayingSampleId(null);
+    void audio.play().catch(() => setPlayingSampleId(null));
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header & Global Audio Controls */}
+      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h1 className="font-display text-xl font-semibold text-slate-100">
+              Voice Studio &amp; Speaker Tuning
+            </h1>
+            <p className="mt-1 text-xs text-slate-400">
+              Curated Fish Audio voices for all four profiles, cardboard enclosure clarity EQ, and Bluetooth playback controls.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onTestAllVoices}
+              className="pressable inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300 whitespace-nowrap shrink-0"
+            >
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
+              <span>Test All 4 Voices</span>
+            </button>
+            <button
+              type="button"
+              onClick={onStopPlayback}
+              className="pressable glass-surface inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 whitespace-nowrap shrink-0"
+            >
+              <Square className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Stop</span>
+            </button>
+            <button
+              type="button"
+              onClick={onReplayLast}
+              className="pressable glass-surface inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Replay</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleResetDefaults()}
+              className="pressable glass-surface inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-medium text-cyan-200 hover:bg-white/10 whitespace-nowrap shrink-0"
+            >
+              {resetFlash ? (
+                <Check className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+              )}
+              <span>{resetFlash ? 'Defaults Restored' : 'Curated Fish Defaults'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Sliders & Cardboard EQ */}
+        <div className="mt-5 grid grid-cols-1 gap-4 border-t border-white/10 pt-5 md:grid-cols-3">
+          <div className="glass-surface rounded-2xl p-4">
+            <div className="flex items-center justify-between text-xs">
+              <label htmlFor="master-volume" className="font-medium text-slate-200">
+                Master Volume
+              </label>
+              <span className="font-mono tabular-nums text-cyan-300">
+                {Math.round(settings.masterVolume * 100)}%
+              </span>
+            </div>
+            <input
+              id="master-volume"
+              type="range"
+              min={0.15}
+              max={1.0}
+              step={0.05}
+              value={settings.masterVolume}
+              onChange={(e) =>
+                onUpdateSettings({ masterVolume: parseFloat(e.target.value) })
+              }
+              className="mt-3 h-2 w-full cursor-pointer accent-cyan-400"
+            />
+          </div>
+
+          <div className="glass-surface rounded-2xl p-4">
+            <div className="flex items-center justify-between text-xs">
+              <label htmlFor="speech-speed" className="font-medium text-slate-200">
+                Speaking Speed
+              </label>
+              <span className="font-mono tabular-nums text-cyan-300">
+                {settings.speechSpeed.toFixed(2)}x
+              </span>
+            </div>
+            <input
+              id="speech-speed"
+              type="range"
+              min={0.7}
+              max={1.45}
+              step={0.05}
+              value={settings.speechSpeed}
+              onChange={(e) =>
+                onUpdateSettings({ speechSpeed: parseFloat(e.target.value) })
+              }
+              className="mt-3 h-2 w-full cursor-pointer accent-cyan-400"
+            />
+          </div>
+
+          <div className="flex flex-col justify-between gap-2.5">
+            <label className="glass-surface pressable flex min-h-[46px] cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs">
+              <span className="font-medium text-slate-200">
+                Cardboard Clarity EQ
+              </span>
+              <input
+                type="checkbox"
+                checked={settings.cardboardEqEnabled}
+                onChange={(e) =>
+                  onUpdateSettings({ cardboardEqEnabled: e.target.checked })
+                }
+                className="h-4 w-4 accent-cyan-400"
+              />
+            </label>
+            <label className="glass-surface pressable flex min-h-[46px] cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs">
+              <span className="font-medium text-slate-200">
+                Browser Speech Fallback
+              </span>
+              <input
+                type="checkbox"
+                checked={settings.ttsFallbackEnabled}
+                onChange={(e) =>
+                  onUpdateSettings({ ttsFallbackEnabled: e.target.checked })
+                }
+                className="h-4 w-4 accent-cyan-400"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* Custom Test Sentence */}
+        <div className="mt-4">
+          <label htmlFor="test-sentence" className="block text-xs font-medium text-slate-300">
+            Speaker Test Sentence
+          </label>
+          <input
+            id="test-sentence"
+            type="text"
+            value={customTestText}
+            onChange={(e) => setCustomTestText(e.target.value)}
+            className="glass-input mt-1.5 min-h-[44px] w-full rounded-2xl px-4 py-2.5 text-sm text-slate-100"
+          />
+        </div>
+      </section>
+
+      {/* Four Primary Voice Profiles Grid */}
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {voiceProfiles.map((voice) => {
+          const isActive = settings.activeVoiceId === voice.id;
+          const curated = DEFAULT_VOICE_PROFILES[voice.id];
+          const isCustomId =
+            voice.fishAudioReferenceId &&
+            voice.fishAudioReferenceId !== curated.fishAudioReferenceId;
+
+          return (
+            <motion.article
+              key={voice.id}
+              layout
+              className={`rounded-3xl p-5 transition-colors ${
+                isActive ? 'glass-panel-active' : 'glass-panel'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="font-display text-base font-semibold text-slate-100">
+                    {voice.label}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    {voice.accent} · {voice.gender === 'male' ? 'Male' : 'Female'} · {voice.langCode}
+                  </p>
+                </div>
+                {isActive && (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-cyan-300">
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    Active
+                  </span>
+                )}
+              </div>
+
+              <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
+                {voice.description}
+              </p>
+
+              {/* Provider & Fish Audio Reference ID Mapping */}
+              <div className="mt-4 space-y-3 border-t border-white/10 pt-3.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor={`provider-${voice.id}`} className="text-slate-400">
+                    TTS Provider
+                  </label>
+                  <select
+                    id={`provider-${voice.id}`}
+                    value={voice.provider}
+                    onChange={(e) =>
+                      onUpdateVoiceProfile(voice.id, {
+                        provider: e.target.value as VoiceProfile['provider'],
+                      })
+                    }
+                    className="glass-input min-h-[42px] rounded-xl px-3 py-1.5 text-xs text-slate-100"
+                  >
+                    <option value="fish_audio">Fish Audio (Preferred)</option>
+                    <option value="browser_speech">Browser SpeechSynthesis</option>
+                  </select>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor={`ref-${voice.id}`}
+                      className="text-slate-400"
+                    >
+                      Fish Audio reference_id
+                    </label>
+                    {isCustomId && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateVoiceProfile(voice.id, {
+                            provider: 'fish_audio',
+                            fishAudioReferenceId: curated.fishAudioReferenceId,
+                            fishAudioModelTitle: curated.fishAudioModelTitle,
+                          })
+                        }
+                        className="text-[11px] font-medium text-cyan-300 underline hover:text-cyan-200"
+                      >
+                        Reset default
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id={`ref-${voice.id}`}
+                    type="text"
+                    value={voice.fishAudioReferenceId}
+                    onChange={(e) =>
+                      onUpdateVoiceProfile(voice.id, {
+                        fishAudioReferenceId: e.target.value,
+                        fishAudioModelTitle: e.target.value ? 'Custom reference_id' : 'Not mapped',
+                      })
+                    }
+                    placeholder="Paste Fish Audio reference_id or pick below"
+                    className="glass-input mt-1.5 min-h-[42px] w-full rounded-xl px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600"
+                  />
+                  {voice.fishAudioModelTitle && (
+                    <span className="mt-1.5 block truncate text-[11px] text-slate-400">
+                      Mapped: {voice.fishAudioModelTitle}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onSelectVoice(voice.id)}
+                  className={`pressable min-h-[46px] flex-1 rounded-2xl px-4 py-2 text-xs font-semibold whitespace-nowrap ${
+                    isActive
+                      ? 'bg-cyan-400 text-slate-950'
+                      : 'glass-surface text-slate-100 hover:bg-white/10'
+                  }`}
+                >
+                  {isActive ? 'Selected Voice' : 'Activate Voice'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPreviewVoice(voice.id, customTestText)}
+                  className="pressable glass-surface inline-flex min-h-[46px] items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-medium text-slate-100 hover:bg-white/10 whitespace-nowrap shrink-0"
+                >
+                  <Play className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+                  <span>Preview</span>
+                </button>
+              </div>
+            </motion.article>
+          );
+        })}
+      </section>
+
+      {/* Fish Audio API Key & Live Model Discovery */}
+      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h2 className="font-display text-base font-semibold text-slate-100">
+              Fish Audio Integration &amp; Live Voice Discovery
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              {fishAudioConfigured ? 'Server Fish Audio key active' : 'No server Fish Audio key yet (browser fallback active)'} · Model {settings.fishAudioModel}
+            </p>
+          </div>
+
+          <form onSubmit={handleSaveFishKey} className="flex flex-wrap items-center gap-2">
+            <label htmlFor="fish-key-input" className="sr-only">
+              Fish Audio API Key
+            </label>
+            <input
+              id="fish-key-input"
+              type="password"
+              value={fishKeyInput}
+              onChange={(e) => setFishKeyInput(e.target.value)}
+              placeholder={fishAudioConfigured ? 'Replace Fish Audio API key...' : 'Enter Fish Audio API key...'}
+              className="glass-input min-h-[44px] w-full rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 sm:w-60"
+            />
+            <button
+              type="submit"
+              disabled={savingKey || !fishKeyInput.trim()}
+              className="pressable glass-surface inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium text-slate-100 hover:bg-white/10 disabled:opacity-40 whitespace-nowrap shrink-0"
+            >
+              {keySavedFlash ? (
+                <Check className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+              ) : (
+                <KeyRound className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+              )}
+              <span>{keySavedFlash ? 'Saved' : 'Save Key'}</span>
+            </button>
+          </form>
+        </div>
+
+        {/* Search Fish Audio Catalog */}
+        <form
+          onSubmit={handleSearchFishVoices}
+          className="mt-5 flex flex-col gap-2.5 border-t border-white/10 pt-5 sm:flex-row sm:items-center"
+        >
+          <div className="flex-1">
+            <label htmlFor="fish-search-input" className="sr-only">
+              Search Fish Audio voice library
+            </label>
+            <input
+              id="fish-search-input"
+              type="text"
+              value={fishQuery}
+              onChange={(e) => setFishQuery(e.target.value)}
+              placeholder="Search Fish Audio voices (e.g. British, American, narrator)..."
+              className="glass-input min-h-[44px] w-full rounded-xl px-4 py-2 text-xs text-slate-100"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="assign-target" className="text-xs text-slate-400 whitespace-nowrap">
+              Bind to:
+            </label>
+            <select
+              id="assign-target"
+              value={assignTargetId}
+              onChange={(e) => setAssignTargetId(e.target.value as VoiceProfileId)}
+              className="glass-input min-h-[44px] rounded-xl px-3 py-2 text-xs text-slate-100"
+            >
+              {voiceProfiles.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="submit"
+              disabled={loadingCatalog}
+              className="pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-cyan-500/20 px-4 py-2 text-xs font-semibold text-cyan-200 ring-1 ring-cyan-400/40 hover:bg-cyan-500/30 whitespace-nowrap shrink-0"
+            >
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{loadingCatalog ? 'Searching...' : 'Browse Fish Voices'}</span>
+            </button>
+          </div>
+        </form>
+
+        {catalogError && (
+          <p className="mt-3 text-xs text-amber-300">{catalogError}</p>
+        )}
+
+        {fishVoices.length > 0 && (
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {fishVoices.map((fv) => {
+              const bound = boundIdFlash === fv.id;
+              const isPlaying = playingSampleId === fv.id;
+              return (
+                <div
+                  key={fv.id}
+                  className="glass-surface flex flex-col justify-between rounded-2xl p-4"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="text-xs font-semibold text-slate-100 line-clamp-1">
+                        {fv.title}
+                      </h3>
+                      <span className="font-mono text-[11px] tabular-nums text-slate-400 shrink-0">
+                        {fv.taskCount.toLocaleString()} uses
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-400 line-clamp-2">
+                      {fv.description || fv.tags.join(' · ') || 'Fish Audio model'}
+                    </p>
+                    <p className="mt-1.5 font-mono text-[10px] text-slate-500 truncate">
+                      {fv.id}
+                    </p>
+                  </div>
+                  <div className="mt-3 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleBindFishVoice(fv)}
+                      className="pressable min-h-[44px] flex-1 rounded-xl bg-white/10 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25 whitespace-nowrap"
+                    >
+                      {bound ? 'Bound!' : `Use for ${voiceProfiles.find((v) => v.id === assignTargetId)?.shortLabel}`}
+                    </button>
+                    {fv.sampleAudioUrl && (
+                      <button
+                        type="button"
+                        aria-label={isPlaying ? `Stop sample for ${fv.title}` : `Listen sample for ${fv.title}`}
+                        onClick={() => toggleSamplePreview(fv)}
+                        className="pressable glass-surface inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-cyan-300 hover:bg-white/10"
+                      >
+                        {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};

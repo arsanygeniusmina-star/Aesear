@@ -1,0 +1,6 @@
+{
+  "name": "ARSEAR",
+  "description": "Voice-first AI companion robot brain running on Android with dual personalities, four speaking voices, adaptive memory, and Bluetooth speaker diagnostics.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
