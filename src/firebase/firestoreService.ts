@@ -77,7 +77,7 @@ export function buildDefaultSettings(defaultAiProvider: AIProviderId): AppSettin
     masterVolume: 0.95,
     speechSpeed: 1.0,
     activeAiProvider: defaultAiProvider,
-    fishAudioModel: 's2.1-pro',
+    fishAudioModel: 's2.1-pro-free',
     ttsFallbackEnabled: true,
   };
 }
@@ -158,8 +158,12 @@ export async function ensureUserSeeded(
         hasWrites = true;
       } else {
         const existingData = snap.data();
-        if (!existingData.fishAudioReferenceId && v.fishAudioReferenceId) {
-          batch.update(doc(db, 'users', uid, 'voiceProfiles', id), {
+        const isLegacyBritishFemale =
+          id === 'british_female' &&
+          (existingData.fishAudioReferenceId === '0c2e4726319a45069f5a9e48725db098' ||
+            existingData.fishAudioModelTitle === 'Tutor Female RP · Fish Audio UK');
+        if ((!existingData.fishAudioReferenceId && v.fishAudioReferenceId) || isLegacyBritishFemale) {
+          batch.update(doc(db, uid ? 'users' : 'users', uid, 'voiceProfiles', id), {
             provider: 'fish_audio',
             fishAudioReferenceId: v.fishAudioReferenceId.slice(0, 128),
             fishAudioModelTitle: v.fishAudioModelTitle.slice(0, 120),
