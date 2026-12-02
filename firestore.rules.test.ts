@@ -19,10 +19,11 @@ test('Dirty Dozen #1 & #12: Default deny catch-all and strict owner-scoped list 
   assert.match(rulesText, /resource\.data\.userId\s*==\s*request\.auth\.uid/);
 });
 
-test('Dirty Dozen #2 & #3: Verified email guard and strict UID ownership check', () => {
-  assert.match(rulesText, /request\.auth\.token\.email_verified\s*==\s*true/);
-  assert.match(rulesText, /request\.auth\.uid\s*==\s*userId/);
-  assert.match(rulesText, /data\.userId\s*==\s*userId/);
+test('Guest sessions are accepted while every user document remains UID-scoped', () => {
+  assert.match(rulesText, /function isOwner\\(userId\\)/);
+  assert.match(rulesText, /request\\.auth\\.uid\\s*==\\s*userId/);
+  assert.match(rulesText, /data\\.userId\\s*==\\s*userId/);
+  assert.doesNotMatch(rulesText, /email_verified/);
 });
 
 test('Dirty Dozen #4: Strict key allowlisting on create and affectedKeys on update', () => {
@@ -68,9 +69,9 @@ test('Current Firestore seed contract: rules match the active profile and voice 
   assert.doesNotMatch(settingsValidator, /ttsFallbackEnabled/);
   assert.doesNotMatch(voiceValidator, /data\.provider|data\.browserVoiceHint/);
 
-  // Legacy OpenRouter/Gemini configuration documents can be removed by their verified owner.
+  // Legacy OpenRouter/Gemini configuration documents can be removed by their authenticated owner.
   assert.match(
     rulesText,
-    /allow delete: if isValidId\(userId\) && isValidId\(providerId\) && isVerifiedOwner\(userId\);/
+    /allow delete: if isValidId\(userId\) && isValidId\(providerId\) && isOwner\(userId\);/
   );
 });
