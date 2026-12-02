@@ -18,27 +18,27 @@ const DEFAULT_AI_CONFIGS: Record<
 > = {
   openrouter: {
     provider: 'openrouter',
-    model: 'meta-llama/llama-3.2-3b-instruct:free',
-    timeoutMs: 10000,
+    model: 'baidu/ernie-5.5-flash-preview:free',
+    timeoutMs: 8000,
     streaming: true,
-    temperature: 0.3,
-    maxTokens: 200,
+    temperature: 0.2,
+    maxTokens: 150,
   },
   nvidia: {
     provider: 'nvidia',
     model: 'microsoft/phi-3.5-mini-instruct',
-    timeoutMs: 10000,
+    timeoutMs: 8000,
     streaming: true,
-    temperature: 0.3,
-    maxTokens: 200,
+    temperature: 0.2,
+    maxTokens: 150,
   },
   gemini: {
     provider: 'gemini',
     model: 'gemini-3.1-flash-lite',
-    timeoutMs: 10000,
+    timeoutMs: 8000,
     streaming: true,
-    temperature: 0.3,
-    maxTokens: 200,
+    temperature: 0.2,
+    maxTokens: 150,
   },
 };
 

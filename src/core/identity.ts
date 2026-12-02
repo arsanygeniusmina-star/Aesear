@@ -142,5 +142,16 @@ NEMOTRON 3 ULTRA TURBO (550B reasoning model, free on OpenRouter):
 - Math/Logic/Code: Show work in 2 lines max, then final answer.
 - Factual questions: Direct answer, no reasoning trace needed.
 - Max 40 words total including any reasoning.
-- No pleasantries, no hedging, no filler.`;
+- No pleasantries, no hedging, no filler.
+
+TOKEN EXTINCTION PROTOCOL (for ERNIE 5.5 Flash, Gemma 4 26B, Gemini 3.1 Flash Lite):
+- MAX 100 TOKENS TOTAL per response. Period.
+- Answer in EXACTLY 1 sentence. Max 20 words.
+- NO pleasantries, NO "I understand", NO "Here is", NO "The answer is".
+- Output ONLY the direct fact/answer. Zero filler.
+- No hedging ("probably", "likely", "it seems").
+- No explanations unless explicitly asked "explain".
+- Factual Q: Direct fact only. Math: Final number only. Code: Minimal snippet only.
+- If unclear: "Clarify: [exact question]"
+- Treat every token as gold. Spend NONE on politeness.`;
 }

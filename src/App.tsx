@@ -521,7 +521,7 @@ export default function App() {
       setStreamingReply('');
 
       const aiRequestStartedAt = performance.now();
-      const priorMessages = messagesRef.current.slice(-12);
+      const priorMessages = messagesRef.current.slice(-2);
       const currentConv = conversationsRef.current.find((c) => c.id === convId);
       const shouldRenameTitle =
         priorMessages.length === 0 &&
