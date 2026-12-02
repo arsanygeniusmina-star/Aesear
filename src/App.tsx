@@ -27,6 +27,7 @@ import {
   type AudioDeviceSummary,
 } from './services/sttService.ts';
 import { audioPlayer } from './services/audioPlayerService.ts';
+import { getFirebaseAuthHeaders } from './services/requestAuth.ts';
 import { DEFAULT_VOICE_PROFILES } from './core/commands.ts';
 import { auth, googleProvider, testConnection } from './firebase/config.ts';
 import {
@@ -541,7 +542,7 @@ export default function App() {
 
         const res = await fetch('/api/chat/stream', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
           body: JSON.stringify({
             conversationId: convId,
             userText: text,
@@ -865,7 +866,7 @@ export default function App() {
   const handleSaveFishApiKey = async (apiKey: string) => {
     const res = await fetch('/api/tts/fish/key', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
       body: JSON.stringify({ apiKey }),
     });
     const data = await res.json().catch(() => ({})) as { fishAudioConfigured?: boolean; error?: string };
@@ -937,7 +938,7 @@ export default function App() {
     if (apiKey !== undefined && apiKey.trim()) {
       const res = await fetch('/api/ai/providers/' + provider + '/key', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
         body: JSON.stringify({ apiKey }),
       });
       const data = await res.json().catch(() => ({})) as {
@@ -956,7 +957,7 @@ export default function App() {
     const cfg = aiProviders.find((p) => p.provider === provider);
     const res = await fetch('/api/ai/test', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
       body: JSON.stringify({
         provider,
         providerConfig: cfg
