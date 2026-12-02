@@ -8,8 +8,7 @@ export interface SpeakOptions {
   speed: number;
   volume: number;
   cardboardEqEnabled: boolean;
-  ttsFallbackEnabled: boolean;
-  onStart?: (engine: 'fish_audio' | 'browser_speech', firstAudioAt: number) => void;
+  onStart?: (engine: 'fish_audio', firstAudioAt: number) => void;
   onEnd?: () => void;
   onError?: (message: string) => void;
 }
@@ -54,9 +53,6 @@ class AudioPlayerEngine {
       this.activeSource = null;
     }
 
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
   }
 
   async unlockAudio(): Promise<void> {
@@ -150,165 +146,7 @@ class AudioPlayerEngine {
     onEnded();
   }
 
-  private pickBrowserVoice(profile: VoiceProfile): SpeechSynthesisVoice | null {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
-    const voices = window.speechSynthesis.getVoices();
-    if (voices.length === 0) return null;
-
-    const langPrefix = profile.langCode.toLowerCase();
-    const matchingLang = voices.filter((v) =>
-      v.lang.toLowerCase().startsWith(langPrefix)
-    );
-    const pool =
-      matchingLang.length > 0
-        ? matchingLang
-        : voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
-
-    if (pool.length === 0) return voices[0];
-
-    // === MALE VOICE DETECTION ===
-    // Aggressive male voice detection for all browsers
-    const maleNameHints = /\b(male|man|boy|guy|gentleman|daniel|george|ryan|arthur|david|mark|alex|oliver|thomas|brian|andrew|harry|alfie|archie|jack|jacob|noah|ethan|liam|logan|lucas|mason|sebastian|brandon|christian|connor|cameron|carter|caleb|chase|colin|craig|derek|dominic|dylan|edward|eli|evan|francis|gabriel|gavin|grant|gregory|harrison|henry|ian|isaac|jeremy|jordan|justin|kevin|kyle|luke|matthew|nathan|nicholas|nolan|owen|parker|peter|philip|richard|robert|samuel|sean|simon|stephen|tyler|vincent|william|wyatt|zachary|microsoft david|google us english|google uk english male|microsoft george)\b/i;
-    
-    const femaleNameHints = /\b(female|woman|girl|lady|gentlewoman|samantha|victoria|kate|emma|serena|aria|jenny|ava|zoe|chloe|grace|lily|olivia|amelia|isla|mia|sophie|isabella|abigail|addison|alexandra|alice|allison|amanda|andrea|angela|anna|ashley|audrey|autumn|bailey|brooklyn|camila|caroline|claire|daisy|delilah|elena|elizabeth|ella|emily|eva|evelyn|faith|gabriella|gianna|hannah|harper|hazel|ivy|jasmine|josephine|julia|kennedy|kylie|layla|leah|lillian|luce|luna|lydia|madeline|maria|melanie|melody|mia|mila|naomi|natalie|nora|paisley|peyton|piper|quinn|reagan|riley|ruby|sadie|savannah|scarlett|serenity|skylar|sofia|stella|summer|taylor|valentina|vivian|willow|zachary|microsoft zira|microsoft hazel|google us english female|google uk english female|libby|sonia)\b/i;
-
-    // Step 1: Find male voice by name hints
-    if (profile.gender === 'male') {
-      const maleVoice = pool.find((v) => {
-        const name = v.name.toLowerCase();
-        return maleNameHints.test(name);
-      });
-      if (maleVoice) return maleVoice;
-    }
-
-    // Step 2: Find male voice by URI patterns (Android Chrome often uses URI-based naming)
-    if (profile.gender === 'male') {
-      const maleByURI = pool.find((v) => {
-        const uri = (v.voiceURI || '').toLowerCase();
-        const name = v.name.toLowerCase();
-        const lang = v.lang.toLowerCase();
-        
-        // US English male
-        if (lang.startsWith('en-us') || lang.startsWith('en_us')) {
-          if (uri.includes('male') || uri.includes('man') || name.includes('male') || name.includes('man') ||
-              name.includes('david') || name.includes('mark') || name.includes('daniel') ||
-              name.includes('microsoft david') || name.includes('google us english') ||
-              name.includes('alex') || name.includes('tom') || name.includes('speech') ||
-              name.includes('google us'))
-            return true;
-        }
-        // UK English male
-        if (lang.startsWith('en-gb') || lang.startsWith('en_gb')) {
-          if (uri.includes('male') || uri.includes('man') || name.includes('male') || name.includes('man') ||
-              name.includes('brian') || name.includes('george') || name.includes('harry') ||
-              name.includes('arthur') || name.includes('microsoft george') ||
-              name.includes('google uk english male'))
-            return true;
-        }
-        return false;
-      });
-      if (maleByURI) return maleByURI;
-    }
-
-    // Step 3: For male gender, avoid clearly female voices
-    if (profile.gender === 'male') {
-      const nonFemale = pool.find((v) => {
-        const name = v.name.toLowerCase();
-        const uri = (v.voiceURI || '').toLowerCase();
-        // Skip clearly female voices
-        if (femaleNameHints.test(name) || uri.includes('female') || uri.includes('woman')) {
-          return false;
-        }
-        return true;
-      });
-      if (nonFemale) return nonFemale;
-    }
-
-    // Step 4: Last resort - pick first voice in pool for male, or last for female
-    if (profile.gender === 'male') {
-      return pool[0] || pool[pool.length - 1] || voices[0];
-    }
-    
-    return pool[pool.length - 1] || pool[0] || voices[0];
-  }
-
-  private speakWithBrowserFallback(options: SpeakOptions): Promise<void> {
-    return new Promise((resolve, reject) => {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-        reject(new Error('Browser speechSynthesis is unavailable.'));
-        return;
-      }
-
-      const cleanText = sanitizeForSpeech(options.text);
-      if (!cleanText) {
-        resolve();
-        return;
-      }
-
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(cleanText);
-      const selectedVoice = this.pickBrowserVoice(options.voiceProfile);
-      if (selectedVoice) {
-        utterance.voice = selectedVoice;
-      }
-      utterance.lang = options.voiceProfile.langCode;
-      utterance.rate = Math.min(1.6, Math.max(0.6, options.speed));
-      utterance.pitch = options.voiceProfile.pitch;
-      utterance.volume = Math.min(1.0, Math.max(0.05, options.volume));
-
-      this.speaking = true;
-      let started = false;
-      let finished = false;
-      const estimatedDurationMs = Math.min(25000, Math.max(2500, cleanText.length * 85));
-
-      const finishCleanly = () => {
-        if (finished) return;
-        finished = true;
-        window.clearTimeout(safetyTimer);
-        this.speaking = false;
-        options.onEnd?.();
-        resolve();
-      };
-
-      const safetyTimer = window.setTimeout(() => {
-        finishCleanly();
-      }, estimatedDurationMs);
-
-      utterance.onstart = () => {
-        started = true;
-        options.onStart?.('browser_speech', performance.now());
-      };
-
-      utterance.onend = () => {
-        finishCleanly();
-      };
-
-      utterance.onerror = (ev) => {
-        if (this.aborted || ev.error === 'interrupted' || ev.error === 'canceled') {
-          finishCleanly();
-          return;
-        }
-        window.clearTimeout(safetyTimer);
-        finished = true;
-        this.speaking = false;
-        const msg = `Browser speech synthesis error: ${ev.error}`;
-        options.onError?.(msg);
-        options.onEnd?.();
-        reject(new Error(msg));
-      };
-
-      window.speechSynthesis.speak(utterance);
-
-      // Guard if onstart doesn't fire immediately in some mobile/headless browsers
-      window.setTimeout(() => {
-        if (!started && this.speaking && !this.aborted && !finished) {
-          options.onStart?.('browser_speech', performance.now());
-        }
-      }, 150);
-    });
-  }
-
-  async speak(options: SpeakOptions): Promise<'fish_audio' | 'browser_speech' | 'none'> {
+  async speak(options: SpeakOptions): Promise<'fish_audio' | 'none'> {
     this.stop();
     this.aborted = false;
     this.lastSpeakOptions = options;
@@ -319,64 +157,50 @@ class AudioPlayerEngine {
       return 'none';
     }
 
-    // Attempt Fish Audio first when profile uses Fish Audio and has reference_id
-    if (
-      options.voiceProfile.provider === 'fish_audio' &&
-      options.voiceProfile.fishAudioReferenceId
-    ) {
-      try {
-        const res = await fetch('/api/tts/synthesize', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text: cleanText,
-            voiceId: options.voiceProfile.id,
-            voiceProfile: options.voiceProfile,
-            fishAudioModel: options.fishAudioModel,
-            speed: options.speed,
-            volume: options.volume,
-          }),
-        });
+    if (options.voiceProfile.provider !== 'fish_audio' || !options.voiceProfile.fishAudioReferenceId) {
+      options.onError?.('The selected voice has no Fish Audio reference ID.');
+      options.onEnd?.();
+      return 'none';
+    }
 
-        if (res.ok) {
-          const buffer = await res.arrayBuffer();
-          this.lastAudioBuffer = buffer.slice(0);
-          if (!this.aborted) {
-            options.onStart?.('fish_audio', performance.now());
-            await this.playDecodedBuffer(
-              buffer,
-              options.volume,
-              options.cardboardEqEnabled,
-              () => options.onEnd?.()
-            );
-            return 'fish_audio';
-          }
-          return 'none';
-        }
+    try {
+      const res = await fetch('/api/tts/synthesize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: cleanText,
+          voiceId: options.voiceProfile.id,
+          voiceProfile: options.voiceProfile,
+          fishAudioModel: options.fishAudioModel,
+          speed: options.speed,
+          volume: options.volume,
+        }),
+      });
 
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        if (!options.ttsFallbackEnabled) {
-          throw new Error(errData.error || `TTS HTTP ${res.status}`);
-        }
-      } catch (err) {
-        if (!options.ttsFallbackEnabled) {
-          const msg = err instanceof Error ? err.message : 'Fish Audio TTS failed';
-          options.onError?.(msg);
-          options.onEnd?.();
-          return 'none';
-        }
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({})) as { error?: string };
+        throw new Error(errData.error || ('Fish Audio TTS HTTP ' + res.status));
       }
-    }
 
-    // Fallback to Browser SpeechSynthesis
-    if (options.ttsFallbackEnabled) {
-      await this.speakWithBrowserFallback(options);
-      return 'browser_speech';
-    }
+      const buffer = await res.arrayBuffer();
+      this.lastAudioBuffer = buffer.slice(0);
+      if (this.aborted) return 'none';
 
-    options.onError?.('No TTS provider available for playback.');
-    options.onEnd?.();
-    return 'none';
+      options.onStart?.('fish_audio', performance.now());
+      await this.playDecodedBuffer(
+        buffer,
+        options.volume,
+        options.cardboardEqEnabled,
+        () => options.onEnd?.()
+      );
+      return 'fish_audio';
+    } catch (err) {
+      if (this.aborted) return 'none';
+      const message = err instanceof Error ? err.message : 'Fish Audio TTS failed.';
+      options.onError?.(message);
+      options.onEnd?.();
+      return 'none';
+    }
   }
 
   async replayLast(): Promise<boolean> {

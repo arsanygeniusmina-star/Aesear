@@ -22,7 +22,7 @@ import { DiagnosticsView } from './components/DiagnosticsView.tsx';
 import { GlassBottomSheet } from './components/GlassBottomSheet.tsx';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton.tsx';
 import {
-  SpeechRecognitionController,
+  GroqWhisperController,
   inspectAudioHardware,
   type AudioDeviceSummary,
 } from './services/sttService.ts';
@@ -85,6 +85,7 @@ interface ServerStatusPayload {
   >;
   defaultProvider: AIProviderId;
   modelCatalog: Record<AIProviderId, ModelCatalogItem[]>;
+  groqConfigured: boolean;
 }
 
 const NAV_ITEMS: Array<{
@@ -128,16 +129,12 @@ export default function App() {
   // Server Capabilities & Key Summaries (never stored in Firestore)
   const [modelCatalog, setModelCatalog] = useState<
     Record<AIProviderId, ModelCatalogItem[]>
-  >({ openrouter: [], nvidia: [], gemini: [], groq: [] });
+  >({ nvidia: [] });
   const [aiKeySummaries, setAiKeySummaries] = useState<
     Record<AIProviderId, { hasEnvKey: boolean; hasSavedKey: boolean; maskedKey: string }>
-  >({
-    openrouter: { hasEnvKey: false, hasSavedKey: false, maskedKey: '' },
-    nvidia: { hasEnvKey: false, hasSavedKey: false, maskedKey: '' },
-    gemini: { hasEnvKey: false, hasSavedKey: false, maskedKey: '' },
-    groq: { hasEnvKey: false, hasSavedKey: false, maskedKey: '' },
-  });
+  >({ nvidia: { hasEnvKey: false, hasSavedKey: false, maskedKey: '' } });
   const [fishAudioConfigured, setFishAudioConfigured] = useState(false);
+  const [groqConfigured, setGroqConfigured] = useState(false);
   const [dbHealthy, setDbHealthy] = useState(true);
 
   // Voice & Audio State
@@ -146,7 +143,7 @@ export default function App() {
   const [interimTranscript, setInterimTranscript] = useState('');
   const [streamingReply, setStreamingReply] = useState('');
   const [lastTtsEngine, setLastTtsEngine] = useState<
-    'fish_audio' | 'browser_speech' | 'none'
+    'fish_audio' | 'none'
   >('none');
   const [pipelineMetrics, setPipelineMetrics] = useState<PipelineMetrics | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
@@ -157,7 +154,7 @@ export default function App() {
     permissionState: 'unknown',
   });
 
-  const sttRef = useRef<SpeechRecognitionController | null>(null);
+  const sttRef = useRef<GroqWhisperController | null>(null);
   const userRef = useRef<User | null>(null);
   const settingsRef = useRef<AppSettings | null>(null);
   const voiceProfilesRef = useRef<VoiceProfile[]>(voiceProfiles);
@@ -169,28 +166,19 @@ export default function App() {
   const handsFreeRef = useRef<boolean>(handsFreeActive);
 
   const aiProviders = useMemo<AIProviderConfig[]>(() => {
-    const order: AIProviderId[] = ['openrouter', 'nvidia', 'gemini'];
-    return order.map((pid) => {
-      const cfg = rawAiConfigs.find((c) => c.provider === pid);
-      const summary = aiKeySummaries[pid];
-      return {
-        provider: pid,
-        model:
-          cfg?.model ??
-          (pid === 'openrouter'
-            ? 'openai/gpt-4o-mini'
-            : pid === 'nvidia'
-              ? 'meta/llama-3.3-70b-instruct'
-              : 'gemini-3.1-flash-lite'),
-        timeoutMs: cfg?.timeoutMs ?? 25000,
-        streaming: cfg?.streaming ?? true,
-        temperature: cfg?.temperature ?? 0.7,
-        maxTokens: cfg?.maxTokens ?? 420,
-        hasEnvKey: summary?.hasEnvKey ?? false,
-        hasSavedKey: summary?.hasSavedKey ?? false,
-        maskedKey: summary?.maskedKey ?? '',
-      };
-    });
+    const cfg = rawAiConfigs.find((item) => item.provider === 'nvidia');
+    const summary = aiKeySummaries.nvidia;
+    return [{
+      provider: 'nvidia',
+      model: cfg?.model ?? 'nvidia/nemotron-3.5-lightning-30b-a3b',
+      timeoutMs: cfg?.timeoutMs ?? 60000,
+      streaming: cfg?.streaming ?? true,
+      temperature: cfg?.temperature ?? 1,
+      maxTokens: cfg?.maxTokens ?? 1200,
+      hasEnvKey: summary?.hasEnvKey ?? false,
+      hasSavedKey: summary?.hasSavedKey ?? false,
+      maskedKey: summary?.maskedKey ?? '',
+    }];
   }, [rawAiConfigs, aiKeySummaries]);
 
   useEffect(() => {
@@ -234,6 +222,7 @@ export default function App() {
       if (!res.ok) return null;
       const data = (await res.json()) as ServerStatusPayload;
       setFishAudioConfigured(data.fishAudioConfigured);
+      setGroqConfigured(Boolean(data.groqConfigured));
       setAiKeySummaries(data.aiKeySummaries);
       setModelCatalog(data.modelCatalog);
       return data;
@@ -255,7 +244,7 @@ export default function App() {
       const now = new Date().toISOString();
       setAuthReady(true);
       setWorkspaceReady(true);
-      setSettings(buildDefaultSettings('gemini'));
+      setSettings(buildDefaultSettings('nvidia'));
       setConversations([
         {
           id: 'inspect-conv-1',
@@ -335,7 +324,7 @@ export default function App() {
       try {
         setLoadError(null);
         const serverStatus = await refreshServerStatus();
-        const defaultProvider = serverStatus?.defaultProvider ?? 'gemini';
+        const defaultProvider = serverStatus?.defaultProvider ?? 'nvidia';
         if (!settingsRef.current) {
           setSettings(buildDefaultSettings(defaultProvider));
         }
@@ -726,10 +715,11 @@ export default function App() {
 
   // Initialize SpeechRecognition Controller once
   useEffect(() => {
-    const controller = new SpeechRecognitionController({
+    const controller = new GroqWhisperController({
       onInterim: (txt) => setInterimTranscript(txt),
       onFinal: (txt, endedAt) => {
         setInterimTranscript('');
+        sttRef.current?.suspendForPlayback();
         void handleSendMessage(txt, endedAt);
       },
       onListeningChange: (listening) => {
@@ -744,7 +734,8 @@ export default function App() {
         if (
           code === 'MIC_PERMISSION_DENIED' ||
           code === 'MIC_UNAVAILABLE' ||
-          code === 'STT_UNSUPPORTED'
+          code === 'STT_UNSUPPORTED' ||
+          code === 'STT_CONFIG_MISSING'
         ) {
           setHandsFreeActive(false);
           setLoopState('idle');
@@ -879,10 +870,20 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ apiKey }),
     });
-    if (res.ok) {
-      const data = (await res.json()) as { fishAudioConfigured: boolean };
-      setFishAudioConfigured(data.fishAudioConfigured);
-    }
+    const data = await res.json().catch(() => ({})) as { fishAudioConfigured?: boolean; error?: string };
+    if (!res.ok) throw new Error(data.error || 'Unable to save the Fish Audio key.');
+    setFishAudioConfigured(Boolean(data.fishAudioConfigured));
+  };
+
+  const handleSaveGroqApiKey = async (apiKey: string) => {
+    const res = await fetch('/api/stt/groq/key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey }),
+    });
+    const data = await res.json().catch(() => ({})) as { groqConfigured?: boolean; error?: string };
+    if (!res.ok) throw new Error(data.error || 'Unable to save the Groq API key.');
+    setGroqConfigured(Boolean(data.groqConfigured));
   };
 
   const handleCreateConversation = async () => {
@@ -1271,9 +1272,13 @@ export default function App() {
                 settings={settings}
                 aiProviders={aiProviders}
                 modelCatalog={modelCatalog}
+                groqConfigured={groqConfigured}
+                fishAudioConfigured={fishAudioConfigured}
                 onUpdateSettings={handleUpdateSettings}
                 onUpdateProvider={handleUpdateProvider}
                 onTestProvider={handleTestProvider}
+                onSaveGroqApiKey={handleSaveGroqApiKey}
+                onSaveFishApiKey={handleSaveFishApiKey}
               />
             )}
 

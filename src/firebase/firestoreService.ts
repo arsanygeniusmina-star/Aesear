@@ -57,10 +57,7 @@ function safeId(rawId?: string): string {
 }
 
 const DEFAULT_MODEL_BY_PROVIDER: Record<AIProviderId, string> = {
-  openrouter: 'openai/gpt-4o-mini',
-  nvidia: 'meta/llama-3.3-70b-instruct',
-  gemini: 'gemini-3.1-flash-lite',
-  groq: 'whisper-large-v3-turbo',
+  nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b',
 };
 
 export function buildDefaultSettings(defaultAiProvider: AIProviderId): AppSettings {
@@ -79,7 +76,7 @@ export function buildDefaultSettings(defaultAiProvider: AIProviderId): AppSettin
     speechSpeed: 1.0,
     activeAiProvider: defaultAiProvider,
     fishAudioModel: 's2.1-pro',
-    ttsFallbackEnabled: true,
+    ttsFallbackEnabled: false,
   };
 }
 
@@ -171,27 +168,44 @@ export async function ensureUserSeeded(
       }
     });
 
-    // Ensure 3 AI provider configs exist
-    const providers: AIProviderId[] = ['openrouter', 'nvidia', 'gemini'];
-    const aiSnaps = await Promise.all(
-      providers.map((p) => getDoc(doc(db, 'users', uid, 'aiConfigs', p)))
-    );
-    providers.forEach((p, idx) => {
-      if (!aiSnaps[idx].exists()) {
-        batch.set(doc(db, 'users', uid, 'aiConfigs', p), {
-          userId: uid,
-          provider: p,
-          model: DEFAULT_MODEL_BY_PROVIDER[p],
-          timeoutMs: 25000,
-          streaming: true,
-          temperature: 0.7,
-          maxTokens: 420,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+    // Keep one text-generation configuration and remove retired provider records.
+    const nvidiaRef = doc(db, 'users', uid, 'aiConfigs', 'nvidia');
+    const legacyProviderIds = ['openrouter', 'gemini', 'groq'];
+    const [nvidiaSnap, ...legacySnaps] = await Promise.all([
+      getDoc(nvidiaRef),
+      ...legacyProviderIds.map((provider) => getDoc(doc(db, 'users', uid, 'aiConfigs', provider))),
+    ]);
+
+    legacySnaps.forEach((snap, index) => {
+      if (snap.exists()) {
+        batch.delete(doc(db, 'users', uid, 'aiConfigs', legacyProviderIds[index]));
         hasWrites = true;
       }
     });
+
+    const modelConfig = {
+      model: DEFAULT_MODEL_BY_PROVIDER.nvidia,
+      timeoutMs: 60000,
+      streaming: true,
+      temperature: 1,
+      maxTokens: 1200,
+    };
+    if (!nvidiaSnap.exists()) {
+      batch.set(nvidiaRef, {
+        userId: uid,
+        provider: 'nvidia',
+        ...modelConfig,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      hasWrites = true;
+    } else {
+      batch.update(nvidiaRef, {
+        ...modelConfig,
+        updatedAt: serverTimestamp(),
+      });
+      hasWrites = true;
+    }
 
     // Ensure at least one conversation exists
     const convQuery = query(
@@ -252,9 +266,9 @@ export function subscribeUserWorkspace(
         cardboardEqEnabled: Boolean(d.cardboardEqEnabled),
         masterVolume: Number(d.masterVolume ?? 0.95),
         speechSpeed: Number(d.speechSpeed ?? 1.0),
-        activeAiProvider: d.activeAiProvider as AIProviderId,
+        activeAiProvider: 'nvidia',
         fishAudioModel: String(d.fishAudioModel || 's2.1-pro'),
-        ttsFallbackEnabled: Boolean(d.ttsFallbackEnabled),
+        ttsFallbackEnabled: false,
       });
     },
     (err) => handleFirestoreError(err, OperationType.GET, `users/${uid}/settings/app`)
@@ -307,8 +321,9 @@ export function subscribeUserWorkspace(
       const list: AIProviderConfig[] = [];
       snap.forEach((docSnap) => {
         const d = docSnap.data();
+        if (d.provider !== 'nvidia') return;
         list.push({
-          provider: d.provider as AIProviderId,
+          provider: 'nvidia',
           model: String(d.model),
           timeoutMs: Number(d.timeoutMs ?? 25000),
           streaming: Boolean(d.streaming),
