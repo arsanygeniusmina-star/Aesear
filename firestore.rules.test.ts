@@ -49,11 +49,28 @@ test('Dirty Dozen #9 & #10: Numeric bounds and strict enum allowlists', () => {
   assert.match(rulesText, /data\.masterVolume\s*>=\s*0\.05\s*&&\s*data\.masterVolume\s*<=\s*1\.2/);
   assert.match(rulesText, /data\.speechSpeed\s*>=\s*0\.5\s*&&\s*data\.speechSpeed\s*<=\s*2\.0/);
   assert.ok(rulesText.includes("v in ['american_male', 'british_male', 'american_female', 'british_female']"));
-  assert.ok(rulesText.includes("p in ['openrouter', 'nvidia', 'gemini']"));
+  assert.match(rulesText, /p is string && p == 'nvidia'/);
   assert.ok(rulesText.includes("c in ['preference', 'interest', 'project', 'context', 'adaptive_behavior']"));
 });
 
 test('Dirty Dozen #11: Master Gate parent verification for nested messages', () => {
   assert.match(rulesText, /existsAfter\(\/databases\/\$\(database\)\/documents\/users\/\$\(userId\)\/conversations\/\$\(conversationId\)\)/);
   assert.match(rulesText, /getAfter\(\/databases\/\$\(database\)\/documents\/users\/\$\(userId\)\/conversations\/\$\(conversationId\)\)\.data\.userId\s*==\s*request\.auth\.uid/);
+});
+
+
+test('Current Firestore seed contract: rules match the active profile and voice payloads', () => {
+  const settingsValidator = rulesText.split('function isValidAppSettings')[1]?.split('function isValidVoiceProfile')[0] ?? '';
+  const voiceValidator = rulesText.split('function isValidVoiceProfile')[1]?.split('function isValidAIConfig')[0] ?? '';
+
+  assert.ok(settingsValidator.length > 0, 'app settings validator exists');
+  assert.ok(voiceValidator.length > 0, 'voice profile validator exists');
+  assert.doesNotMatch(settingsValidator, /ttsFallbackEnabled/);
+  assert.doesNotMatch(voiceValidator, /data\.provider|data\.browserVoiceHint/);
+
+  // Legacy OpenRouter/Gemini configuration documents can be removed by their verified owner.
+  assert.match(
+    rulesText,
+    /allow delete: if isValidId\(userId\) && isValidId\(providerId\) && isVerifiedOwner\(userId\);/
+  );
 });
