@@ -219,7 +219,7 @@ export default function App() {
 
   const refreshServerStatus = useCallback(async (): Promise<ServerStatusPayload | null> => {
     try {
-      const res = await fetch('/api/server/status');
+      const res = await fetch('/api/server/status', { headers: await getFirebaseAuthHeaders() });
       if (!res.ok) return null;
       const data = (await res.json()) as ServerStatusPayload;
       setFishAudioConfigured(data.fishAudioConfigured);
