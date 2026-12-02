@@ -20,7 +20,7 @@ const DEFAULT_AI_CONFIG: Omit<
   timeoutMs: 60000,
   streaming: true,
   temperature: 1,
-  maxTokens: 1200,
+  maxTokens: 2048,
 };
 
 function writeSecretMap(map: SecretMap): void {
