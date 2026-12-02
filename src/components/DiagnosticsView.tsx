@@ -118,9 +118,7 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
         setSttTesting(false);
       },
       onListeningChange: (listening) => {
-        if (!listening && sttTesting) {
-          setSttTesting(false);
-        }
+        setSttTesting(listening);
       },
       onError: (code, msg) => {
         setDiagMessage(`STT error (${code}): ${msg}`);
