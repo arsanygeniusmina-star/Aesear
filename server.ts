@@ -245,7 +245,8 @@ async function startServer() {
   });
 
   // Future Hardware Expansion Hook (e.g., ESP32 / Serial / Servo bridge)
-  app.post('/api/hardware/hook', (req, res) => {
+  app.post('/api/hardware/hook', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const { event, payload } = req.body as { event?: string; payload?: unknown };
     res.json({
       accepted: true,
@@ -477,7 +478,6 @@ async function startServer() {
       memories: relevantMemories,
       conversationSummary: summary,
     });
-
     const recentHistory = allWithCurrent
       .slice(-8)
       .filter((m) => m.role === 'user' || m.role === 'assistant')
