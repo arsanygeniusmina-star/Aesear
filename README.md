@@ -1,46 +1,56 @@
-# ARSEAR — Voice-First Physical AI Companion Robot
+# ARSEAR — Voice-First Physical AI Companion
 
-ARSEAR is a voice-first AI companion robot brain designed to run on an Android smartphone placed inside a physical humanoid cardboard body, hearing through an external microphone and speaking through an external Bluetooth speaker.
+ARSEAR is a voice-first companion designed to run on an Android phone inside a cardboard robot body. Conversations and long-term memories remain in Firebase Cloud Firestore.
 
-Created by **Arsany**.
+## Fixed AI architecture
 
-## Architecture
+There are exactly three external AI/audio services:
 
-- **Brain & Identity (`src/core/identity.ts`, `src/core/personality.ts`)**: Permanent identity, creator recognition (Arsany), cardboard/smartphone construction knowledge, and dynamic age calculation from the configurable creation date. Automatic routing between **Friend** (casual conversation) and **Scientist** (evidence-based STEM education) plus manual overrides.
-- **Spoken Command Engine (`src/core/commands.ts`)**: Natural-language command parsing for switching between the four voices, toggling Friend/Scientist/Auto personalities, controlling playback (stop, repeat, speed, volume), and querying active robot status.
-- **Voice Input / STT (`src/services/sttService.ts`)**: Web Speech API (`SpeechRecognition`) with microphone permission handling, `echoCancellation` / `noiseSuppression`, pause detection, and half-duplex suspension during playback so ARSEAR does not hear its own Bluetooth speaker output. Includes a manual text input fallback.
-- **Voice Output / TTS (`src/server/ttsService.ts`, `src/services/audioPlayerService.ts`)**:
-  - Preferred provider: **Fish Audio** (`POST https://api.fish.audio/v1/tts`) with live voice catalog discovery (`GET https://api.fish.audio/model`) to map real `reference_id` values to ARSEAR's four profiles (**American Male**, **British Male**, **American Female**, **British Female**).
-  - Fallback provider: Browser `speechSynthesis` with accent (`en-US`/`en-GB`) and gender voice matching.
-  - Cardboard Enclosure Clarity EQ: Optional Web Audio `BiquadFilterNode` high-pass (130Hz) + vocal presence boost (2.8kHz) + `DynamicsCompressorNode`.
-- **Modular AI Engine (`src/server/aiService.ts`, `src/server/secretStore.ts`)**: Server-side streaming SSE integration for **OpenRouter**, **NVIDIA NIM API**, and **Google Gemini** (`@google/genai`). Private API keys remain strictly on the server.
-- **Firebase Cloud Firestore & Automatic Adaptive Memory (`src/firebase/firestoreService.ts`, `src/core/memoryPipeline.ts`)**: Signs in operators via Google Auth (`signInWithPopup`), extracts preferences, interests, ongoing projects, conversational context, and adaptive explanation styles, filters out passwords/secrets/tokens, deduplicates, and persists profiles, settings, voices, conversations, messages, memories, and error logs in **Cloud Firestore** secured by `firestore.rules`.
-- **Android PWA (`vite.config.ts`)**: Installable standalone PWA with offline interface caching.
+- **NVIDIA NIM — language-model brain.** The default model is nvidia/nemotron-3.5-lightning-30b-a3b. The server streams responses through NVIDIA's OpenAI-compatible Chat Completions endpoint. Provider switching and cross-provider fallbacks are removed.
+- **Groq Whisper — speech-to-text.** The phone captures a short utterance with MediaRecorder, detects the pause after speech, and uploads the audio to the server. The server sends it to Groq's transcription endpoint using whisper-large-v3-turbo.
+- **Fish Audio — text-to-speech.** All generated speech is synthesized by Fish Audio using the selected saved voice reference. Browser speech synthesis is not used as a fallback.
 
-## Required Credentials & Environment Setup
+API keys are server-side only. They are never placed in browser JavaScript or stored in Firestore.
 
-Copy `.env.example` or configure secrets in your environment:
+## Required environment variables
 
-- `OPENROUTER_API_KEY` or `NVIDIA_API_KEY` or `GEMINI_API_KEY`: Required for conversational AI responses (can also be entered securely in the **AI Brain** UI tab, which stores keys server-side).
-- `FISH_AUDIO_API_KEY`: Recommended for Fish Audio neural TTS voices (can also be saved in **Voice Studio**).
-- **Firebase (`firebase-applet-config.json` & `firestore.rules`)**: Provisioned automatically with Google Sign-In and Cloud Firestore persistence.
+Set these in the Vercel project or local server environment:
 
-## Running Locally
+- NVIDIA_API_KEY — required for the language-model brain.
+- GROQ_API_KEY — required for microphone transcription.
+- FISH_AUDIO_API_KEY — required for spoken responses.
+- NVIDIA_API_BASE_URL — optional override; defaults to https://integrate.api.nvidia.com/v1.
+- NVIDIA_MODEL — optional model override; defaults to nvidia/nemotron-3.5-lightning-30b-a3b.
 
-```bash
-npm install
-npm run dev
-```
+On Vercel, add the three required keys under Project Settings → Environment Variables, select the Production environment, and redeploy. Keys entered in the app are saved only for local development because serverless filesystems are not persistent.
 
-Run core unit tests, security rules tests, and ESLint security audit:
+## Speech pipeline
 
-```bash
-npx --yes tsx --test src/core/core.test.ts firestore.rules.test.ts
-npx eslint firestore.rules
-```
+1. Android Chrome requests microphone permission on the first voice activation.
+2. The browser records the user's utterance and stops after about 1.35 seconds of silence (with a 25-second maximum segment).
+3. The audio clip is sent to /api/stt/groq; the Groq key stays on the server.
+4. The transcript enters the conversation pipeline. During processing and TTS playback, microphone capture is suspended to reduce speaker echo.
+5. The response streams from NVIDIA NIM, is saved to Firestore, then sent to Fish Audio for playback.
 
-## Physical Android & Bluetooth Setup Notes
+The Whisper implementation sends completed utterances rather than streaming partial words. This is deliberate: the Groq transcription endpoint is a file-transcription API, not a browser-side real-time streaming socket.
 
-1. Pair the external Bluetooth speaker in Android Settings before launching ARSEAR; Android routes browser Web Audio and SpeechSynthesis output to the active Bluetooth A2DP sink.
-2. Tap **Install App** (or Chrome's Add to Home Screen) to run ARSEAR as a standalone PWA.
-3. Because mobile browsers suspend background microphone capture when the screen locks, keep the smartphone screen awake inside the cardboard enclosure during active sessions, or wrap the web app in Capacitor with an Android Foreground Service and `AudioManager` for unattended background listening.
+## Existing in-app actions
+
+The local command handler supports saved voice switching, personality mode, volume/speed adjustments, playback stop/replay, and status queries. The assistant must not claim it has controlled physical hardware or other external services unless a real integration is added.
+
+## Run locally
+
+Install dependencies and start the development server:
+
+    npm install
+    npm run dev
+
+Copy .env.example to .env and provide the three required keys. Do not commit .env or any server-secrets file.
+
+## Android notes
+
+Use the HTTPS deployment in Chrome and grant microphone permission. Keep the phone awake during active listening; mobile browsers can suspend microphone capture when the screen locks. Pair the Bluetooth speaker before starting ARSEAR.
+
+## Data migration
+
+On a user's next authenticated session, ARSEAR normalizes the active brain to NVIDIA NIM, removes legacy provider configuration documents from that user's aiConfigs collection, and retains conversations, messages, memories, voice profiles, and application settings.

@@ -1,4 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+
+export const config = { maxDuration: 60 };
 import {
   streamAIResponse,
 } from '../../src/server/aiService.ts';
@@ -304,11 +306,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   });
 
   // 5. Check AI provider availability & stream response
-  const activeProvider = nextSettings.activeAiProvider;
+  const activeProvider = 'nvidia' as const;
   const { apiKey } = getEffectiveAIKey(activeProvider);
 
   if (!apiKey) {
-    const errMsg = `No API key configured for ${activeProvider.toUpperCase()}. Open AI Brain settings to configure OpenRouter, NVIDIA, or Gemini credentials.`;
+    const errMsg = 'NVIDIA_API_KEY is missing. Add it to the server environment variables.';
     sendEvent('error', {
       code: 'AI_KEY_MISSING',
       message: errMsg,
