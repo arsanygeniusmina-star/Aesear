@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { verifyFirebaseIdToken } from '../../src/server/requestAuth.ts';
 
 export const config = { maxDuration: 60 };
 import {
@@ -50,6 +51,10 @@ function getFallbackSettings(): AppSettings {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (!(await verifyFirebaseIdToken(req.headers.authorization))) {
+    res.status(401).json({ error: 'Sign-in required.', code: 'AUTH_REQUIRED' });
+    return;
+  }
   const {
     conversationId,
     userText,
