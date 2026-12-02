@@ -4,7 +4,6 @@
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
     "module": "ESNext",
-    "types": ["node"],
     "lib": [
       "ES2022",
       "DOM",
@@ -34,5 +33,7 @@
     "src/**/*",
     "api/**/*"
   ],
-  "exclude": ["dist"]
+  "exclude": [
+    "dist"
+  ]
 }
