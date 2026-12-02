@@ -24,10 +24,8 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerifiedOwner(userId) {
-      return isSignedIn()
-        && request.auth.token.email_verified == true
-        && request.auth.uid == userId;
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
     }
 
     function isValidVoiceId(v) {
@@ -178,33 +176,33 @@ service cloud.firestore {
 
     // User Profile Root (PII isolated to verified owner; no list)
     match /users/{userId} {
-      allow get: if isValidId(userId) && isVerifiedOwner(userId);
+      allow get: if isValidId(userId) && isOwner(userId);
       allow create: if isValidId(userId)
-        && isVerifiedOwner(userId)
+        && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
-        && isVerifiedOwner(userId)
+        && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'preferredLanguage', 'updatedAt']);
-      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+      allow delete: if isValidId(userId) && isOwner(userId);
 
       // Persistent App Settings
       match /settings/{settingId} {
-        allow get: if isValidId(userId) && isValidId(settingId) && settingId == 'app' && isVerifiedOwner(userId);
-        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(settingId) && settingId == 'app' && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(settingId) && settingId == 'app'
-          && isVerifiedOwner(userId)
+          && isOwner(userId)
           && isValidAppSettings(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && existsAfter(/databases/$(database)/documents/users/$(userId));
         allow update: if isValidId(userId) && isValidId(settingId) && settingId == 'app'
-          && isVerifiedOwner(userId)
+          && isOwner(userId)
           && isValidAppSettings(incoming(), userId)
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
@@ -215,21 +213,21 @@ service cloud.firestore {
             'halfDuplexEnabled', 'cardboardEqEnabled', 'masterVolume', 'speechSpeed',
             'activeAiProvider', 'fishAudioModel', 'ttsFallbackEnabled', 'updatedAt'
           ]);
-        allow delete: if isValidId(userId) && isValidId(settingId) && settingId == 'app' && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(settingId) && settingId == 'app' && isOwner(userId);
       }
 
       // Four Speaking Voice Profiles
       match /voiceProfiles/{voiceId} {
-        allow get: if isValidId(userId) && isValidVoiceId(voiceId) && isVerifiedOwner(userId);
-        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidVoiceId(voiceId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
         allow create: if isValidId(userId) && isValidVoiceId(voiceId)
-          && isVerifiedOwner(userId)
+          && isOwner(userId)
           && isValidVoiceProfile(incoming(), userId, voiceId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && existsAfter(/databases/$(database)/documents/users/$(userId));
         allow update: if isValidId(userId) && isValidVoiceId(voiceId)
-          && isVerifiedOwner(userId)
+          && isOwner(userId)
           && isValidVoiceProfile(incoming(), userId, voiceId)
           && incoming().id == existing().id
           && incoming().userId == existing().userId
@@ -239,21 +237,21 @@ service cloud.firestore {
             'provider', 'fishAudioReferenceId', 'fishAudioModelTitle',
             'browserVoiceHint', 'speed', 'pitch', 'volume', 'updatedAt'
           ]);
-        allow delete: if isValidId(userId) && isValidVoiceId(voiceId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidVoiceId(voiceId) && isOwner(userId);
       }
 
       // Non-Secret AI Provider Model Preferences
       match /aiConfigs/{providerId} {
-        allow get: if isValidId(userId) && isValidProviderId(providerId) && isVerifiedOwner(userId);
-        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidProviderId(providerId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
         allow create: if isValidId(userId) && isValidProviderId(providerId)
-          && isVerifiedOwner(userId)
+          && isOwner(userId)
           && isValidAIConfig(incoming(), userId, providerId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && existsAfter(/databases/$(database)/documents/users/$(userId));
         allow update: if isValidId(userId) && isValidProviderId(providerId)
-          && isVerifiedOwner(userId)
+          && isOwner(userId)
           && isValidAIConfig(incoming(), userId, providerId)
           && incoming().provider == existing().provider
           && incoming().userId == existing().userId
@@ -262,21 +260,21 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'model', 'timeoutMs', 'streaming', 'temperature', 'maxTokens', 'updatedAt'
           ]);
-        allow delete: if isValidId(userId) && isValidId(providerId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(providerId) && isOwner(userId);
       }
 
       // Adaptive Long-Term Memories
       match /memories/{memoryId} {
-        allow get: if isValidId(userId) && isValidId(memoryId) && isVerifiedOwner(userId);
-        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(memoryId)
-          && isVerifiedOwner(userId)
+          && isOwner(userId)
           && isValidMemory(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && existsAfter(/databases/$(database)/documents/users/$(userId));
         allow update: if isValidId(userId) && isValidId(memoryId)
-          && isVerifiedOwner(userId)
+          && isOwner(userId)
           && isValidMemory(incoming(), userId)
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
@@ -284,21 +282,21 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'category', 'content', 'importance', 'updatedAt'
           ]);
-        allow delete: if isValidId(userId) && isValidId(memoryId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
       }
 
       // Conversations & Nested Messages
       match /conversations/{conversationId} {
-        allow get: if isValidId(userId) && isValidId(conversationId) && isVerifiedOwner(userId);
-        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(conversationId)
-          && isVerifiedOwner(userId)
+          && isOwner(userId)
           && isValidConversation(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && existsAfter(/databases/$(database)/documents/users/$(userId));
         allow update: if isValidId(userId) && isValidId(conversationId)
-          && isVerifiedOwner(userId)
+          && isOwner(userId)
           && isValidConversation(incoming(), userId)
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
@@ -306,33 +304,33 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'summary', 'messageCount', 'updatedAt'
           ]);
-        allow delete: if isValidId(userId) && isValidId(conversationId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
 
         match /messages/{messageId} {
-          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isVerifiedOwner(userId);
-          allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isOwner(userId);
+          allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
           allow create: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId)
-            && isVerifiedOwner(userId)
+            && isOwner(userId)
             && isValidMessage(incoming(), userId, conversationId)
             && incoming().createdAt == request.time
             && existsAfter(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId))
             && getAfter(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.userId == request.auth.uid;
           allow update: if false;
-          allow delete: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isVerifiedOwner(userId);
+          allow delete: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isOwner(userId);
         }
       }
 
       // Diagnostic Error Logs (append-only or owner-delete)
       match /errorLogs/{logId} {
-        allow get: if isValidId(userId) && isValidId(logId) && isVerifiedOwner(userId);
-        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(logId)
-          && isVerifiedOwner(userId)
+          && isOwner(userId)
           && isValidErrorLog(incoming(), userId)
           && incoming().createdAt == request.time
           && existsAfter(/databases/$(database)/documents/users/$(userId));
         allow update: if false;
-        allow delete: if isValidId(userId) && isValidId(logId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
       }
     }
   }
