@@ -10,6 +10,7 @@ interface SecretMap {
   nvidia?: string;
   gemini?: string;
   fish_audio_api_key?: string;
+  groq?: string;
 }
 
 const DEFAULT_AI_CONFIGS: Record<
@@ -73,6 +74,7 @@ export function getEnvKeyForProvider(provider: AIProviderId): string {
   if (provider === 'openrouter') return process.env.OPENROUTER_API_KEY ?? '';
   if (provider === 'nvidia') return process.env.NVIDIA_API_KEY ?? '';
   if (provider === 'gemini') return process.env.GEMINI_API_KEY ?? '';
+  if (provider === 'groq') return process.env.GROQ_API_KEY ?? '';
   return '';
 }
 
@@ -80,6 +82,7 @@ export function getServerSecret(keyName: keyof SecretMap): string {
   // On Vercel, file system is not persistent, so only use env vars
   if (process.env.VERCEL) {
     if (keyName === 'fish_audio_api_key') return process.env.FISH_AUDIO_API_KEY ?? '';
+    if (keyName === 'groq') return process.env.GROQ_API_KEY ?? '';
     return '';
   }
   const map = readSecretMap();

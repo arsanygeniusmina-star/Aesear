@@ -177,12 +177,14 @@ export class SpeechRecognitionController {
       const isAndroid = isAndroidChrome();
       let msg = 'Web Speech API SpeechRecognition is unavailable in this browser.';
       if (isMobile) {
-        msg += ' On mobile, try: 1) Use Chrome/Edge, 2) Allow microphone permission, 3) Tap the microphone button to start.';
+        msg += ' Falling back to Groq Whisper...';
       } else {
         msg += ' Use the manual text input fallback.';
       }
       this.callbacks.onError('STT_UNSUPPORTED', msg);
-      return false;
+      
+      // Fallback to Groq Whisper for unsupported browsers
+      return await this.startGroqFallback();
     }
 
     // Android Chrome can lose the transient user activation while a microphone
@@ -196,6 +198,54 @@ export class SpeechRecognitionController {
     // to run during the original user activation from the microphone tap.
     this.startEngine();
     return true;
+  }
+
+  private async startGroqFallback(): Promise<boolean> {
+    try {
+      // Request mic permission
+      if (!this.activeStream) {
+        this.activeStream = await requestExternalMicStream();
+      }
+      
+      this.callbacks.onListeningChange(true);
+      this.callbacks.onError('GROQ_STT_ACTIVE', 'Using Groq Whisper for transcription');
+      
+      // Record audio chunks
+      const mediaRecorder = new MediaRecorder(this.activeStream, {
+        mimeType: 'audio/webm;codecs=opus',
+      });
+      
+      const chunks: BlobPart[] = [];
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+      
+      mediaRecorder.onstop = async () => {
+        this.callbacks.onListeningChange(false);
+        const audioBlob = new Blob(chunks, { type: 'audio/webm' });
+        try {
+          const text = await this.transcribeWithGroq(audioBlob);
+          this.callbacks.onFinal(text, performance.now());
+        } catch (err) {
+          // Error already handled in transcribeWithGroq
+        }
+      };
+      
+      mediaRecorder.start(100); // Collect data every 100ms
+      
+      // Stop after 30 seconds max
+      setTimeout(() => {
+        if (mediaRecorder.state === 'recording') {
+          mediaRecorder.stop();
+        }
+      }, 30000);
+      
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Groq fallback failed';
+      this.callbacks.onError('GROQ_STT_FAILED', msg);
+      return false;
+    }
   }
 
   private startEngine() {
@@ -367,5 +417,36 @@ export class SpeechRecognitionController {
       this.recognition = null;
     }
     this.callbacks.onListeningChange(false);
+  }
+
+  /**
+   * Transcribe audio using Groq Whisper API (fallback for unsupported browsers)
+   */
+  async transcribeWithGroq(audioBlob: Blob, language = 'en'): Promise<string> {
+    try {
+      const formData = new FormData();
+      formData.append('file', audioBlob, 'audio.webm');
+      formData.append('model', 'whisper-large-v3-turbo');
+      formData.append('language', language);
+      formData.append('response_format', 'json');
+      formData.append('temperature', '0');
+
+      const response = await fetch('/api/stt/groq', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({ error: 'Unknown error' }));
+        throw new Error(error.error || `Groq STT failed: ${response.status}`);
+      }
+
+      const data = await response.json() as { text: string };
+      return data.text;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Groq transcription failed';
+      this.callbacks.onError('GROQ_STT_FAILED', msg);
+      throw err;
+    }
   }
 }
