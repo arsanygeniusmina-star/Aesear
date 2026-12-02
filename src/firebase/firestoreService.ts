@@ -212,7 +212,7 @@ export async function ensureUserSeeded(
       timeoutMs: 60000,
       streaming: true,
       temperature: 1,
-      maxTokens: 1200,
+      maxTokens: 2048,
     };
     if (!nvidiaSnap.exists()) {
       batch.set(nvidiaRef, {
