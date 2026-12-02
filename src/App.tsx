@@ -769,7 +769,6 @@ export default function App() {
   }, [settings?.sttLanguage]);
 
   const handleToggleListening = async () => {
-    await audioPlayer.unlockAudio();
     if (handsFreeActive) {
       setHandsFreeActive(false);
       sttRef.current?.stop();
@@ -778,7 +777,14 @@ export default function App() {
     }
 
     audioPlayer.stop();
-    const ok = await sttRef.current?.start(true);
+
+    // Start Web Speech synchronously inside the microphone button's tap handler.
+    // Android Chrome may reject SpeechRecognition.start() after an awaited
+    // audio-unlock or getUserMedia permission operation.
+    const startPromise = sttRef.current?.start(true);
+    void audioPlayer.unlockAudio();
+
+    const ok = await startPromise;
     if (ok) {
       setHandsFreeActive(true);
       setLoopState('listening');
