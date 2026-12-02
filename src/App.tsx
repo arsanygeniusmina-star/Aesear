@@ -877,7 +877,7 @@ export default function App() {
   const handleSaveGroqApiKey = async (apiKey: string) => {
     const res = await fetch('/api/stt/groq/key', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
       body: JSON.stringify({ apiKey }),
     });
     const data = await res.json().catch(() => ({})) as { groqConfigured?: boolean; error?: string };
