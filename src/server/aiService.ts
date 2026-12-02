@@ -112,7 +112,7 @@ async function requestNvidiaNim(params: {
         throw new Error('NVIDIA NIM returned HTTP 202 without a valid requestId.');
       }
 
-      const baseUrl = getNvidiaEndpoint().replace(/\\/chat\\/completions$/, '');
+      const baseUrl = getNvidiaEndpoint().replace('/chat/completions', '');
       let pollDelayMs = 500;
       let completed = false;
 
