@@ -264,7 +264,7 @@ function recordModelFailure(provider: AIProviderId, model: string, isRateLimit: 
   health.failures++;
   health.lastFailure = Date.now();
   if (isRateLimit) {
-    health.cooldownUntil = Date.now() + Math.min(30000 * Math.pow(2, health.failures - 1), 480000);
+    health.cooldownUntil = Date.now() + Math.min(5000 * Math.pow(2, health.failures - 1), 15000);
   }
   modelHealth.set(key, health);
 }
@@ -463,7 +463,7 @@ export async function streamAIResponse(params: {
       if (isLastEntry) break;
       
       // Wait before trying next provider (shorter for non-rate-limit errors)
-      const delay = isRateLimit ? (1000 + Math.random() * 1000) : 500;
+      const delay = isRateLimit ? 300 : 100;
       console.log(`[FALLBACK] ${isRateLimit ? 'Rate limited' : 'Error'}, waiting ${delay}ms before next model...`);
       await new Promise(r => setTimeout(r, delay));
     }
