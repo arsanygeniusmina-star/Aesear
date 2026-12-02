@@ -1,4 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+
+export const config = { maxDuration: 30 };
 import {
   synthesizeWithFishAudio,
 } from '@src/server/ttsService';
@@ -7,6 +9,11 @@ import { VOICE_ORDER } from '@src/core/commands';
 import type { VoiceProfileId, VoiceProfile } from '@src/core/types';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    res.status(405).json({ error: 'Method not allowed.' });
+    return;
+  }
   const { text, voiceId, voiceProfile, fishAudioModel, speed, volume } = req.body as {
     text?: string;
     voiceId?: VoiceProfileId;
@@ -49,7 +56,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.status(code === 'TTS_SYNTHESIS_FAILED' ? 502 : 422).json({
       error: msg,
       code,
-      fallbackAvailable: true,
+      fallbackAvailable: false,
     });
   }
 }
