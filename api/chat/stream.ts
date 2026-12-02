@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireVerifiedUser } from '../../src/server/requestAuth.ts';
+import { requireAuthenticatedUser } from '../../src/server/requestAuth.ts';
 
 export const config = { maxDuration: 60 };
 import {
@@ -51,7 +51,7 @@ function getFallbackSettings(): AppSettings {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authenticatedUid = await requireVerifiedUser(req.headers.authorization, res, {
+  const authenticatedUid = await requireAuthenticatedUser(req.headers.authorization, res, {
     scope: 'chat',
     maxRequests: 24,
   });
