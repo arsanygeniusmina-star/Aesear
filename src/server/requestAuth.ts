@@ -4,17 +4,16 @@ import firebaseConfig from '../../firebase-applet-config.json';
 interface FirebaseLookupResponse {
   users?: Array<{
     localId?: string;
-    emailVerified?: boolean;
     disabled?: boolean;
   }>;
 }
 
-const verifiedTokens = new Map<string, { uid: string; expiresAt: number }>();
+const authenticatedTokens = new Map<string, { uid: string; expiresAt: number }>();
 
 /**
  * Verifies a Firebase ID token with Firebase Authentication's accounts:lookup
- * endpoint. Only authenticated accounts with a verified email are accepted,
- * matching the repository's Firestore security specification.
+ * endpoint. Both permanent accounts and anonymous guest sessions are accepted;
+ * authorization is scoped to the Firebase UID and Firestore owner rules.
  */
 export async function verifyFirebaseIdToken(
   authorization: string | string[] | undefined,
@@ -27,9 +26,9 @@ export async function verifyFirebaseIdToken(
   if (!token || token.length > 4096) return null;
 
   const cacheKey = createHash('sha256').update(token).digest('hex');
-  const cached = verifiedTokens.get(cacheKey);
+  const cached = authenticatedTokens.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.uid;
-  if (cached) verifiedTokens.delete(cacheKey);
+  if (cached) authenticatedTokens.delete(cacheKey);
   const apiKey = process.env.FIREBASE_API_KEY || firebaseConfig.apiKey;
   if (!apiKey) return null;
 
@@ -49,20 +48,20 @@ export async function verifyFirebaseIdToken(
 
     const data = await response.json() as FirebaseLookupResponse;
     const user = data.users?.[0];
-    if (!user?.localId || user.emailVerified !== true || user.disabled === true) {
+    if (!user?.localId || user.disabled === true) {
       return null;
     }
 
     // Cache successful verification briefly to avoid a lookup on every TTS/STT turn.
-    verifiedTokens.set(cacheKey, { uid: user.localId, expiresAt: Date.now() + 45_000 });
-    if (verifiedTokens.size > 1500) {
+    authenticatedTokens.set(cacheKey, { uid: user.localId, expiresAt: Date.now() + 45_000 });
+    if (authenticatedTokens.size > 1500) {
       const now = Date.now();
-      for (const [key, value] of verifiedTokens) {
-        if (value.expiresAt <= now) verifiedTokens.delete(key);      }
-      while (verifiedTokens.size > 1200) {
-        const oldest = verifiedTokens.keys().next().value;
+      for (const [key, value] of authenticatedTokens) {
+        if (value.expiresAt <= now) authenticatedTokens.delete(key);      }
+      while (authenticatedTokens.size > 1200) {
+        const oldest = authenticatedTokens.keys().next().value;
         if (!oldest) break;
-        verifiedTokens.delete(oldest);
+        authenticatedTokens.delete(oldest);
       }
     }
     return user.localId;
@@ -106,14 +105,14 @@ interface AuthResponseLike {
   setHeader(name: string, value: string): unknown;
 }
 
-export async function requireVerifiedUser(
+export async function requireAuthenticatedUser(
   authorization: string | string[] | undefined,
   res: AuthResponseLike,
   limit?: { scope: string; maxRequests: number; windowMs?: number },
 ): Promise<string | null> {
   const uid = await verifyFirebaseIdToken(authorization);
   if (!uid) {
-    res.status(401).json({ error: 'Sign-in required.', code: 'AUTH_REQUIRED' });
+    res.status(401).json({ error: 'An active ARSEAR guest session is required.', code: 'AUTH_REQUIRED' });
     return null;
   }
   if (limit) {
