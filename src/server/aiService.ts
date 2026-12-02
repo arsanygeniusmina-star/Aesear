@@ -273,33 +273,12 @@ export async function streamAIResponse(params: {
     let lastErr: unknown = null;
     for (const modelName of candidateModels) {
       if (signal?.aborted) break;
-      try {
-        console.log(`[GEMINI] Trying model: ${modelName}`);
-        const responseStream = await ai.models.generateContentStream({
-          model: modelName,
-          contents,
-          config: {
-            systemInstruction: systemPrompt,
-            temperature: config.temperature,
-            maxOutputTokens: config.maxTokens,
-          },
-        });
-
-        let fullText = '';
-        for await (const chunk of responseStream) {
-          if (signal?.aborted) break;
-          const partsText =
-            chunk.candidates?.[0]?.content?.parts
-              ?.map((p) => (typeof p.text === 'string' ? p.text : ''))
-              .join('') ?? '';
-          const text = chunk.text || partsText;
-          if (text) {
-            fullText += text;
-            callbacks.onToken(text);
-          }
-        }
-        if (!fullText && !signal?.aborted) {
-          const fallbackRes = await ai.models.generateContent({
+      // Retry up to 3 times per model with exponential backoff
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        if (signal?.aborted) break;
+        try {
+          console.log(`[GEMINI] Trying model: ${modelName} (attempt ${attempt}/3)`);
+          const responseStream = await ai.models.generateContentStream({
             model: modelName,
             contents,
             config: {
@@ -308,31 +287,68 @@ export async function streamAIResponse(params: {
               maxOutputTokens: config.maxTokens,
             },
           });
-          const fallbackText = fallbackRes.text ?? '';
-          if (fallbackText) {
-            fullText = fallbackText;
-            callbacks.onToken(fallbackText);
+
+          let fullText = '';
+          for await (const chunk of responseStream) {
+            if (signal?.aborted) break;
+            const partsText =
+              chunk.candidates?.[0]?.content?.parts
+                ?.map((p) => (typeof p.text === 'string' ? p.text : ''))
+                .join('') ?? '';
+            const text = chunk.text || partsText;
+            if (text) {
+              fullText += text;
+              callbacks.onToken(text);
+            }
           }
+          if (!fullText && !signal?.aborted) {
+            const fallbackRes = await ai.models.generateContent({
+              model: modelName,
+              contents,
+              config: {
+                systemInstruction: systemPrompt,
+                temperature: config.temperature,
+                maxOutputTokens: config.maxTokens,
+              },
+            });
+            const fallbackText = fallbackRes.text ?? '';
+            if (fallbackText) {
+              fullText = fallbackText;
+              callbacks.onToken(fallbackText);
+            }
+          }
+          if (!fullText) {
+            throw new Error(`Model ${modelName} returned an empty response.`);
+          }
+          callbacks.onDone(fullText);
+          return;
+        } catch (err) {
+          lastErr = err;
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error(`[GEMINI] Model ${modelName} attempt ${attempt} failed:`, msg);
+          
+          // Check if error is retryable (503, 429, rate limit)
+          const isRetryable = /503|UNAVAILABLE|high demand|429|RESOURCE_EXHAUSTED/i.test(msg);
+          
+          if (!isRetryable) {
+            throw err; // Non-retryable error, fail immediately
+          }
+          
+          // If this is the last attempt for this model, break to next model (or fail)
+          if (attempt === 3) {
+            console.warn(`[GEMINI] All 3 attempts failed for ${modelName}, moving to next model`);
+            break;
+          }
+          
+          // Exponential backoff: 1s, 2s, 4s
+          const delayMs = Math.pow(2, attempt) * 1000;
+          console.log(`[GEMINI] Retrying in ${delayMs}ms...`);
+          await new Promise(r => setTimeout(r, delayMs));
         }
-        if (!fullText) {
-          throw new Error(`Model ${modelName} returned an empty response.`);
-        }
-        callbacks.onDone(fullText);
-        return;
-      } catch (err) {
-        lastErr = err;
-        const msg = err instanceof Error ? err.message : String(err);
-        console.error(`[GEMINI] Model ${modelName} failed:`, msg);
-        // Retry on rate limits, 503, 429
-        if (!/503|UNAVAILABLE|high demand|429|RESOURCE_EXHAUSTED/i.test(msg)) {
-          throw err;
-        }
-        // Wait before retrying with next model (or same if only one)
-        await new Promise(r => setTimeout(r, 500));
       }
     }
 
-    throw lastErr instanceof Error ? lastErr : new Error('Gemini models temporarily unavailable (rate limited or quota exceeded).');
+    throw lastErr instanceof Error ? lastErr : new Error('Gemini models temporarily unavailable (rate limited or quota exceeded). Try again later or use OpenRouter.');
   }
 
   throw new Error(`Unsupported AI provider: ${provider}`);
