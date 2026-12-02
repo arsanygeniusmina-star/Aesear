@@ -768,7 +768,7 @@ export default function App() {
 
     audioPlayer.stop();
 
-    // Start Web Speech synchronously inside the microphone button's tap handler.
+    // Request microphone capture directly from the microphone button's tap handler.
     // Android Chrome may reject microphone activation after an awaited
     // audio-unlock or getUserMedia permission operation.
     const startPromise = sttRef.current?.start(true);
