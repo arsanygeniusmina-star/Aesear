@@ -166,13 +166,71 @@ class AudioPlayerEngine {
 
     if (pool.length === 0) return voices[0];
 
-    const maleHints = /\b(male|man|daniel|george|ryan|arthur|david|mark|alex|guy|oliver|thomas|brian|andrew)\b/i;
-    const femaleHints = /\b(female|woman|libby|sonia|samantha|victoria|kate|emma|serena|aria|jenny|ava|zoe)\b/i;
+    // Comprehensive gender hints for US and UK voices across browsers
+    const maleHints = /\b(male|man|daniel|george|ryan|arthur|david|mark|alex|guy|oliver|thomas|brian|andrew|harry|alfie|archie|jack|jacob|noah|ethan|liam|logan|lucas|mason|owen|sebastian|brandon|christian|connor|cameron|carter|caleb|chase|colin|craig|derek|dominic|dylan|edward|eli|evan|francis|gabriel|gavin|grant|gregory|harrison|henry|ian|isaac|jack|james|jason|jeremy|jordan|justin|kevin|kyle|luke|mason|matthew|nathan|nicholas|nolan|owen|parker|peter|philip|richard|robert|ryan|samuel|sean|sebastian|simon|stephen|thomas|tyler|vincent|william|wyatt|zachary)\b/i;
+    
+    const femaleHints = /\b(female|woman|libby|sonia|samantha|victoria|kate|emma|serena|aria|jenny|ava|zoe|chloe|grace|lily|olivia|amelia|isla|mia|sophie|isabella|chloe|grace|lily|olivia|amelia|isla|mia|sophie|isabella|abigail|addison|alexandra|alice|allison|amanda|andrea|angela|anna|ashley|audrey|autumn|bailey|brooklyn|camila|caroline|chloe|claire|daisy|delilah|elena|elizabeth|ella|emily|eva|evelyn|faith|gabriella|gianna|grace|hannah|harper|hazel|ivy|jasmine|josephine|julia|kennedy|kylie|layla|leah|lillian|luce|luna|lydia|madeline|maria|melanie|melody|mia|mila|naomi|natalie|nora|olivia|paisley|peyton|piper|quinn|reagan|riley|ruby|sadie|savannah|scarlett|serenity|skylar|sofia|stella|summer|taylor|valentina|victoria|vivian|willow|zoey)\b/i;
 
-    const gendered = pool.find((v) =>
-      profile.gender === 'male' ? maleHints.test(v.name) : femaleHints.test(v.name)
-    );
-    return gendered || pool[0];
+    const gendered = pool.find((v) => {
+      const name = v.name.toLowerCase();
+      if (profile.gender === 'male') {
+        return maleHints.test(v.name);
+      } else {
+        return femaleHints.test(v.name);
+      }
+    });
+    
+    if (gendered) return gendered;
+    
+    // Fallback: use voice URI patterns for common browser voices
+    const fallbackByURI = pool.find((v) => {
+      const uri = v.voiceURI?.toLowerCase() || '';
+      const name = v.name.toLowerCase();
+      const lang = v.lang.toLowerCase();
+      
+      if (profile.gender === 'male') {
+        // US male voice patterns
+        if (lang.startsWith('en-us') || lang.startsWith('en-us')) {
+          if (uri.includes('male') || uri.includes('man') || name.includes('male') || 
+              name.includes('daniel') || name.includes('alex') || name.includes('david') ||
+              name.includes('mark') || name.includes('ryan') || name.includes('thomas') ||
+              name.includes('microsoft david') || name.includes('google us english') ||
+              name.includes('alex') || name.includes('tom') || name.includes('speech'))
+            return true;
+        }
+        // UK male
+        if (lang.startsWith('en-gb')) {
+          if (uri.includes('male') || uri.includes('man') || name.includes('brian') ||
+              name.includes('george') || name.includes('harry') || name.includes('arthur') ||
+              name.includes('google uk english male') || name.includes('microsoft george'))
+            return true;
+        }
+      } else {
+        // US female
+        if (lang.startsWith('en-us') || lang.startsWith('en-us')) {
+          if (uri.includes('female') || uri.includes('woman') || name.includes('female') ||
+              name.includes('samantha') || name.includes('victoria') || name.includes('kate') ||
+              name.includes('zoe') || name.includes('susan') || name.includes('zira') ||
+              name.includes('microsoft zira') || name.includes('google us english') ||
+              name.includes('samantha') || name.includes('allison'))
+            return true;
+        }
+        // UK female
+        if (lang.startsWith('en-gb')) {
+          if (uri.includes('female') || uri.includes('woman') || name.includes('hazel') ||
+              name.includes('susan') || name.includes('libby') || name.includes('emma') ||
+              name.includes('google uk english female') || name.includes('microsoft hazel'))
+            return true;
+        }
+      }
+      return false;
+    });
+    
+    if (fallbackByURI) return fallbackByURI;
+    
+    // Last resort: pick by lang code and gender position in pool
+    const genderIndex = profile.gender === 'male' ? 0 : Math.min(1, pool.length - 1);
+    return pool[genderIndex] || pool[0];
   }
 
   private speakWithBrowserFallback(options: SpeakOptions): Promise<void> {
