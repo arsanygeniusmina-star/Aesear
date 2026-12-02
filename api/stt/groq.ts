@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { hasGroqApiKey } from '../src/server/secretStore.ts';
-import { transcribeWithGroq } from '../src/server/groqService.ts';
+import { hasGroqApiKey } from '../../src/server/secretStore.ts';
+import { transcribeWithGroq } from '../../src/server/groqService.ts';
 
 export const config = {
   api: { bodyParser: { sizeLimit: '4mb' } },
