@@ -855,7 +855,6 @@ export default function App() {
     await Promise.all(
       Object.values(DEFAULT_VOICE_PROFILES).map((v) =>
         updateUserVoiceProfile(user.uid, v.id, {
-          provider: 'fish_audio',
           fishAudioReferenceId: v.fishAudioReferenceId,
           fishAudioModelTitle: v.fishAudioModelTitle,
         })
