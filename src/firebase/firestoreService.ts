@@ -126,6 +126,18 @@ export async function ensureUserSeeded(
       hasWrites = true;
     }
 
+    if (settingsSnap.exists()) {
+      const existingSettings = settingsSnap.data();
+      if (existingSettings.activeAiProvider !== 'nvidia' || existingSettings.ttsFallbackEnabled !== false) {
+        batch.update(settingsRef, {
+          activeAiProvider: 'nvidia',
+          ttsFallbackEnabled: false,
+          updatedAt: serverTimestamp(),
+        });
+        hasWrites = true;
+      }
+    }
+
     // Ensure 4 voice profiles exist and backfill any unmapped Fish Audio IDs
     const voiceSnaps = await Promise.all(
       VOICE_ORDER.map((id) => getDoc(doc(db, 'users', uid, 'voiceProfiles', id)))

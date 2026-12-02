@@ -713,7 +713,7 @@ export default function App() {
     [speakResponse]
   );
 
-  // Initialize SpeechRecognition Controller once
+  // Initialize Groq Whisper recording controller once
   useEffect(() => {
     const controller = new GroqWhisperController({
       onInterim: (txt) => setInterimTranscript(txt),
@@ -937,17 +937,17 @@ export default function App() {
     if (!user) return;
     const { apiKey, ...firestorePatch } = patch;
     if (apiKey !== undefined && apiKey.trim()) {
-      const res = await fetch(`/api/ai/providers/${provider}/key`, {
+      const res = await fetch('/api/ai/providers/' + provider + '/key', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ apiKey }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          aiKeySummaries: ServerStatusPayload['aiKeySummaries'];
-        };
-        setAiKeySummaries(data.aiKeySummaries);
-      }
+      const data = await res.json().catch(() => ({})) as {
+        aiKeySummaries?: ServerStatusPayload['aiKeySummaries'];
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error || 'Unable to save NVIDIA API key.');
+      if (data.aiKeySummaries) setAiKeySummaries(data.aiKeySummaries);
     }
     if (Object.keys(firestorePatch).length > 0) {
       await updateUserAIConfig(user.uid, provider, firestorePatch);
@@ -1295,6 +1295,7 @@ export default function App() {
                 activeVoice={activeVoice}
                 aiProviders={aiProviders}
                 fishAudioConfigured={fishAudioConfigured}
+                groqConfigured={groqConfigured}
                 dbBackend="Cloud Firestore (Firebase)"
                 dbHealthy={dbHealthy}
                 errorLogs={errorLogs}
