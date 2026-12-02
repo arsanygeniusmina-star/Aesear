@@ -3,10 +3,10 @@ import {
   setServerSecret,
   getServerAIKeySummaries,
 } from '../../../../src/server/secretStore.ts';
-import { requireVerifiedUser } from '../../../../src/server/requestAuth.ts';
+import { requireAuthenticatedUser } from '../../../../src/server/requestAuth.ts';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authenticatedUid = await requireVerifiedUser(req.headers.authorization, res, {
+  const authenticatedUid = await requireAuthenticatedUser(req.headers.authorization, res, {
     scope: 'ai-key-write',
     maxRequests: 4,
   });
