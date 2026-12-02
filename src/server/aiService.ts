@@ -208,34 +208,11 @@ async function streamOpenAICompatible(params: {
   }
 }
 
-// Fallback chain: ordered by reliability + cost (free first)
+// Fallback chain: ONLY these 3 models - Ernie 5.5 Flash, Nemotron 3 Ultra, Gemini 3.1 Flash Lite
 const FALLBACK_CHAIN: Array<{ provider: AIProviderId; model: string; label: string }> = [
-  // Primary: OpenRouter free models (highest quota)
-  { provider: 'openrouter', model: 'meta-llama/llama-3.2-3b-instruct:free', label: 'Llama 3.2 3B Free' },
-  { provider: 'openrouter', model: 'meta-llama/llama-3.2-1b-instruct:free', label: 'Llama 3.2 1B Free' },
-  { provider: 'openrouter', model: 'microsoft/phi-3.5-mini-instruct:free', label: 'Phi-3.5 Mini Free' },
-  { provider: 'openrouter', model: 'google/gemma-2-9b-it:free', label: 'Gemma 2 9B Free' },
-  { provider: 'openrouter', model: 'google/gemma-2-2b-it:free', label: 'Gemma 2 2B Free' },
-  { provider: 'openrouter', model: 'qwen/qwen2.5-7b-instruct:free', label: 'Qwen 2.5 7B Free' },
-  { provider: 'openrouter', model: 'qwen/qwen2.5-3b-instruct:free', label: 'Qwen 2.5 3B Free' },
-  { provider: 'openrouter', model: 'mistralai/mistral-7b-instruct:free', label: 'Mistral 7B Free' },
-  { provider: 'openrouter', model: 'microsoft/phi-3-mini-128k-instruct:free', label: 'Phi-3 Mini 128k Free' },
-  { provider: 'openrouter', model: 'huggingfaceh4/zephyr-7b-beta:free', label: 'Zephyr 7B Free' },
-  { provider: 'openrouter', model: 'nousresearch/nous-hermes-2-mistral-7b-dpo:free', label: 'Nous Hermes 2 Free' },
-  { provider: 'openrouter', model: 'openchat/openchat-7b:free', label: 'OpenChat 7B Free' },
   { provider: 'openrouter', model: 'baidu/ernie-5.5-flash-preview:free', label: 'ERNIE 5.5 Flash Free' },
   { provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free', label: 'Nemotron 3 Ultra Free' },
-  
-  // Paid but reliable OpenRouter models
-  { provider: 'openrouter', model: 'openai/gpt-4o-mini', label: 'GPT-4o Mini' },
-  { provider: 'openrouter', model: 'anthropic/claude-3.5-haiku', label: 'Claude 3.5 Haiku' },
-  { provider: 'openrouter', model: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-  
-  // Gemini direct (backup)
   { provider: 'gemini', model: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite' },
-  
-  // NVIDIA NIM (backup)
-  { provider: 'nvidia', model: 'microsoft/phi-3.5-mini-instruct', label: 'Phi-3.5 Mini NIM' },
 ];
 
 // Track provider health to avoid hammering failing services
