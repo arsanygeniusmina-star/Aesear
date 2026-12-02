@@ -15,6 +15,7 @@ import {
   synthesizeWithFishAudio,
 } from './src/server/ttsService.ts';
 import { transcribeWithGroq } from './src/server/groqService.ts';
+import { verifyFirebaseIdToken } from './src/server/requestAuth.ts';
 import {
   getDefaultPreferredProvider,
   getEffectiveAIKey,
@@ -73,6 +74,18 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '7mb' }));
 
+  const requireVerifiedUser = async (
+    req: { headers: { authorization?: string | string[] } },
+    res: { status: (code: number) => { json: (body: unknown) => unknown } }
+  ): Promise<boolean> => {
+    const uid = await verifyFirebaseIdToken(req.headers.authorization);
+    if (!uid) {
+      res.status(401).json({ error: 'Sign-in required.', code: 'AUTH_REQUIRED' });
+      return false;
+    }
+    return true;
+  };
+
   // Server Health & Non-Secret Capabilities (User data lives in Firebase Firestore)
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -97,7 +110,8 @@ async function startServer() {
   });
 
   // Server-Side Secret Configuration (Keys stay on server only; never stored in Firestore)
-  app.post('/api/tts/fish/key', (req, res) => {
+  app.post('/api/tts/fish/key', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const { apiKey } = req.body as { apiKey?: string };
     if (typeof apiKey !== 'string') {
       res.status(400).json({ error: 'apiKey must be a string' });
@@ -107,7 +121,8 @@ async function startServer() {
     res.json({ fishAudioConfigured: hasFishAudioApiKey() });
   });
 
-  app.post('/api/ai/providers/:provider/key', (req, res) => {
+  app.post('/api/ai/providers/:provider/key', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     if (req.params.provider !== 'nvidia') {
       res.status(404).json({ error: 'NVIDIA NIM is the only supported AI brain.' });
       return;
@@ -121,7 +136,8 @@ async function startServer() {
     res.json({ aiKeySummaries: getServerAIKeySummaries() });
   });
 
-  app.post('/api/stt/groq/key', (req, res) => {
+  app.post('/api/stt/groq/key', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const { apiKey } = req.body as { apiKey?: string };
     if (typeof apiKey !== 'string' || !apiKey.trim()) {
       res.status(400).json({ error: 'A non-empty Groq API key is required.' });
@@ -132,6 +148,7 @@ async function startServer() {
   });
 
   app.post('/api/stt/groq', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const body = req.body as {
       audio?: string; mimeType?: string; fileName?: string; language?: string; prompt?: string; model?: string;
     };
@@ -160,6 +177,7 @@ async function startServer() {
 
   // Fish Audio Live Voice Catalog
   app.get('/api/tts/fish/voices', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const query = typeof req.query.q === 'string' ? req.query.q : '';
     const language = typeof req.query.language === 'string' ? req.query.language : 'en';
     const result = await listFishAudioVoices({ query, language, pageSize: 20 });
@@ -168,6 +186,7 @@ async function startServer() {
 
   // Fish Audio TTS Synthesis
   app.post('/api/tts/synthesize', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const { text, voiceId, voiceProfile, fishAudioModel, speed, volume } = req.body as {
       text?: string;
       voiceId?: VoiceProfileId;
@@ -217,6 +236,7 @@ async function startServer() {
 
   // AI Provider Connection Test
   app.post('/api/ai/test', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const { providerConfig } = req.body as {
       providerConfig?: Partial<AIProviderConfig>;
     };
@@ -238,6 +258,7 @@ async function startServer() {
 
   // Stateless Streaming Voice/Text Pipeline (Firestore holds all user data client-side)
   app.post('/api/chat/stream', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const {
       conversationId,
       userText,
