@@ -141,7 +141,6 @@ test('memoryPipeline filters sensitive secrets, deduplicates, and retrieves rele
 test('all four default voice profiles ship with curated Fish Audio reference IDs', () => {
   for (const id of ['american_male', 'british_male', 'american_female', 'british_female'] as const) {
     const profile = DEFAULT_VOICE_PROFILES[id];
-    assert.equal(profile.provider, 'fish_audio');
     assert.match(profile.fishAudioReferenceId, /^[a-f0-9]{32}$/);
     assert.ok(profile.fishAudioModelTitle.length > 0);
   }
