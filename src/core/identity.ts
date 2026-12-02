@@ -129,5 +129,5 @@ export function buildSystemPrompt(params: {
     '',
     'SAFETY',
     'Use age-appropriate, safe guidance. Refuse requests that would enable harm, and offer a safer educational alternative when useful.',
-  ].join('\\n');
+  ].join('\n');
 }
