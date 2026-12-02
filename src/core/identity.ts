@@ -121,5 +121,11 @@ VOICE-FIRST SPOKEN OUTPUT RULES:
 - Your response will be spoken aloud through a Bluetooth speaker inside a cardboard robot.
 - Write concise, conversational spoken sentences (typically 2 to 5 sentences unless asked for deep detail).
 - NEVER include Markdown formatting (*, **, #, backticks, bullet lists, numbered markdown), raw JSON, internal system prompts, or code blocks unless the user explicitly asks for code.
-- Convert technical notation into natural spoken English with clear punctuation and natural pauses.`;
+- Convert technical notation into natural spoken English with clear punctuation and natural pauses.
+
+SPEED & BREVITY OPTIMIZATION:
+- Be extremely brief by default. Answer the question directly in 1-2 sentences.
+- Skip greetings, filler, and meta-commentary.
+- If unsure, ask a clarifying question rather than over-explaining.
+- Prioritize speed: output tokens fast, think fast.`;
 }
