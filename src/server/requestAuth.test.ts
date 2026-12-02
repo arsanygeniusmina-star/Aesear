@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { consumeUserRateLimit, requireVerifiedUser, verifyFirebaseIdToken } from './requestAuth.ts';
+import { consumeUserRateLimit, requireAuthenticatedUser, verifyFirebaseIdToken } from './requestAuth.ts';
 
 test('Firebase auth rejects absent and malformed bearer tokens locally', async () => {
   assert.equal(await verifyFirebaseIdToken(undefined), null);
@@ -21,7 +21,7 @@ test('protected request helper returns 401 without a valid token', async () => {
   const uid = await requireVerifiedUser(undefined, response, { scope: 'auth-test', maxRequests: 1 });
   assert.equal(uid, null);
   assert.equal(statusCode, 401);
-  assert.deepEqual(body, { error: 'Sign-in required.', code: 'AUTH_REQUIRED' });
+  assert.deepEqual(body, { error: 'An active ARSEAR guest session is required.', code: 'AUTH_REQUIRED' });
 });
 
 test('sliding-window rate limits are scoped per user and report a retry delay', () => {
@@ -35,4 +35,26 @@ test('sliding-window rate limits are scoped per user and report a retry delay', 
   assert.equal(blocked.allowed, false);
   assert.ok(blocked.retryAfterMs > 0);
   assert.equal(otherUser.allowed, true);
+});
+
+
+test('Firebase auth accepts anonymous guest sessions without a verified email', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalApiKey = process.env.FIREBASE_API_KEY;
+  process.env.FIREBASE_API_KEY = 'unit-test-api-key';
+  globalThis.fetch = (async () => new Response(
+    JSON.stringify({ users: [{ localId: 'anonymous-guest-uid', emailVerified: false }] }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } },
+  )) as typeof fetch;
+
+  try {
+    assert.equal(
+      await verifyFirebaseIdToken('Bearer anonymous-guest-test-token'),
+      'anonymous-guest-uid',
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalApiKey === undefined) delete process.env.FIREBASE_API_KEY;
+    else process.env.FIREBASE_API_KEY = originalApiKey;
+  }
 });
