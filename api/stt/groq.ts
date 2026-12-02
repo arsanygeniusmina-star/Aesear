@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { hasGroqApiKey } from '../../src/server/secretStore.ts';
 import { transcribeWithGroq } from '../../src/server/groqService.ts';
+import { verifyFirebaseIdToken } from '../../src/server/requestAuth.ts';
 
 export const config = {
   api: { bodyParser: { sizeLimit: '4mb' } },
@@ -8,6 +9,10 @@ export const config = {
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (!(await verifyFirebaseIdToken(req.headers.authorization))) {
+    res.status(401).json({ error: 'Sign-in required.', code: 'AUTH_REQUIRED' });
+    return;
+  }
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     res.status(405).json({ code: 'METHOD_NOT_ALLOWED', error: 'Method not allowed.' });
