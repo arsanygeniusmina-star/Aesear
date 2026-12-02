@@ -174,7 +174,7 @@ export default function App() {
       timeoutMs: cfg?.timeoutMs ?? 60000,
       streaming: cfg?.streaming ?? true,
       temperature: cfg?.temperature ?? 1,
-      maxTokens: cfg?.maxTokens ?? 1200,
+      maxTokens: cfg?.maxTokens ?? 2048,
       hasEnvKey: summary?.hasEnvKey ?? false,
       hasSavedKey: summary?.hasSavedKey ?? false,
       maskedKey: summary?.maskedKey ?? '',
