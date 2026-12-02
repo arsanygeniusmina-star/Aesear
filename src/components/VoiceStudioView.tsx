@@ -129,7 +129,6 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
 
   const handleBindFishVoice = (voice: FishVoiceResult) => {
     onUpdateVoiceProfile(assignTargetId, {
-      provider: 'fish_audio',
       fishAudioReferenceId: voice.id,
       fishAudioModelTitle: voice.title,
     });
@@ -381,7 +380,6 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                         type="button"
                         onClick={() =>
                           onUpdateVoiceProfile(voice.id, {
-                            provider: 'fish_audio',
                             fishAudioReferenceId: curated.fishAudioReferenceId,
                             fishAudioModelTitle: curated.fishAudioModelTitle,
                           })}
