@@ -15,7 +15,13 @@ export interface STTCallbacks {
 export function isGroqWhisperSupported(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
   const secure = window.isSecureContext || window.location.hostname === 'localhost';
-  return Boolean(secure && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined');
+  const mediaDevices = (navigator as unknown as { mediaDevices?: { getUserMedia?: unknown } }).mediaDevices;
+  const recorder = (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
+  return Boolean(
+    secure &&
+    typeof mediaDevices?.getUserMedia === 'function' &&
+    typeof recorder === 'function'
+  );
 }
 
 export async function inspectAudioHardware(): Promise<AudioDeviceSummary> {
