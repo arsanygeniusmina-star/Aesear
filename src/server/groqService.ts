@@ -31,9 +31,20 @@ export async function transcribeWithGroq(input: GroqTranscriptionInput): Promise
   const apiKey = getGroqApiKey();
   if (!apiKey) throw new Error('GROQ_API_KEY is not configured on the server.');
 
+  if (typeof input.audioBase64 !== 'string' || !input.audioBase64) {
+    throw new Error('A valid base64 audio recording is required.');
+  }
+  const maxAudioBytes = 3 * 1024 * 1024;
+  const maxBase64Length = Math.ceil(maxAudioBytes / 3) * 4;
+  if (input.audioBase64.length > maxBase64Length) {
+    throw new Error('Audio clip exceeds the 3 MB upload limit. Please speak in shorter turns.');
+  }
+  if (input.audioBase64.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(input.audioBase64)) {
+    throw new Error('The audio recording is not valid base64 data.');
+  }
   const audioBuffer = Buffer.from(input.audioBase64, 'base64');
   if (audioBuffer.length < 1000) throw new Error('The recorded audio is too short or empty.');
-  if (audioBuffer.length > 3 * 1024 * 1024) {
+  if (audioBuffer.length > maxAudioBytes) {
     throw new Error('Audio clip exceeds the 3 MB upload limit. Please speak in shorter turns.');
   }
 
