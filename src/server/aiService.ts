@@ -228,16 +228,20 @@ const FALLBACK_CHAIN: Array<{ provider: AIProviderId; model: string; label: stri
   { provider: 'openrouter', model: 'openchat/openchat-7b:free', label: 'OpenChat 7B Free' },
   { provider: 'openrouter', model: 'baidu/ernie-5.5-flash-preview:free', label: 'ERNIE 5.5 Flash Free (alt)' },
   
-  // Tier 2: Paid but reliable
+  // Tier 2: NVIDIA NIM (fast, reliable - moved up from Tier 4)
+  { provider: 'nvidia', model: 'meta/llama-3.3-70b-instruct', label: 'NVIDIA NIM Llama 3.3 70B' },
+  { provider: 'nvidia', model: 'nvidia/llama-3.1-nemotron-70b-instruct', label: 'NVIDIA NIM Nemotron 70B' },
+  { provider: 'nvidia', model: 'microsoft/phi-3.5-mini-instruct', label: 'Phi-3.5 Mini NIM' },
+  { provider: 'nvidia', model: 'mistralai/mistral-large-2-instruct', label: 'Mistral Large 2 NIM' },
+  { provider: 'nvidia', model: 'mistralai/mistral-small-24b-instruct', label: 'Mistral Small 24B NIM' },
+  
+  // Tier 3: Paid but reliable
   { provider: 'openrouter', model: 'openai/gpt-4o-mini', label: 'GPT-4o Mini' },
   { provider: 'openrouter', model: 'anthropic/claude-3.5-haiku', label: 'Claude 3.5 Haiku' },
   { provider: 'openrouter', model: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
   
-  // Tier 3: Direct providers
+  // Tier 4: Direct providers
   { provider: 'gemini', model: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite' },
-  
-  // Tier 4: NVIDIA (last resort)
-  { provider: 'nvidia', model: 'microsoft/phi-3.5-mini-instruct', label: 'Phi-3.5 Mini NIM' },
 ];
 
 // Track provider health to avoid hammering failing services
@@ -301,17 +305,20 @@ async function tryProvider(
   }
   
   if (provider === 'nvidia') {
+    // NVIDIA NIM endpoints - try multiple known working endpoints
     const nvidiaBaseUrls = [
       process.env.NVIDIA_API_BASE_URL,
       'https://integrate.api.nvidia.com/v1',
       'https://api.nvidia.com/v1',
+      'https://integrate.api.nvidia.com',
+      'https://api.nvidia.com',
     ].filter(Boolean) as string[];
     
     let lastError: Error | null = null;
     for (const baseUrl of nvidiaBaseUrls) {
       try {
         await streamOpenAICompatible({
-          url: `${baseUrl}/chat/completions`,
+          url: `${baseUrl.replace(/\/$/, '')}/chat/completions`,
           apiKey,
           config: { ...config, model },
           systemPrompt,
@@ -322,6 +329,7 @@ async function tryProvider(
         return;
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
+        console.error(`[NVIDIA] Endpoint ${baseUrl} failed:`, lastError.message);
         if (!/404/.test(lastError.message)) throw lastError;
       }
     }
