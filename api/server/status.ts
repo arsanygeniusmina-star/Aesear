@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { verifyFirebaseIdToken } from '../../src/server/requestAuth.ts';
+import { requireVerifiedUser } from '../../src/server/requestAuth.ts';
 import { PROVIDER_MODELS } from '../../src/server/aiService.ts';
 import { hasFishAudioApiKey } from '../../src/server/ttsService.ts';
 import {
@@ -9,10 +9,11 @@ import {
 } from '../../src/server/secretStore.ts';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!(await verifyFirebaseIdToken(req.headers.authorization))) {
-    res.status(401).json({ error: 'Sign-in required.', code: 'AUTH_REQUIRED' });
-    return;
-  }
+  const authenticatedUid = await requireVerifiedUser(req.headers.authorization, res, {
+    scope: 'status',
+    maxRequests: 60,
+  });
+  if (!authenticatedUid) return;
   res.json({
     dbBackend: 'firebase_firestore',
     defaultProvider: getDefaultPreferredProvider(),
