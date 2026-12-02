@@ -18,7 +18,7 @@ const DEFAULT_AI_CONFIGS: Record<
 > = {
   openrouter: {
     provider: 'openrouter',
-    model: 'openai/gpt-4o-mini',
+    model: 'meta-llama/llama-3.2-3b-instruct:free',
     timeoutMs: 15000,
     streaming: true,
     temperature: 0.5,

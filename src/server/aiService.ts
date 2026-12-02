@@ -10,10 +10,34 @@ export interface ModelCatalogItem {
 
 export const PROVIDER_MODELS: Record<AIProviderId, ModelCatalogItem[]> = {
   openrouter: [
+    // === FREE MODELS (OpenRouter free tier) ===
+    { id: 'meta-llama/llama-3.2-3b-instruct:free', label: 'Llama 3.2 3B (Free, Ultra Fast)', contextWindow: '128k' },
+    { id: 'meta-llama/llama-3.2-1b-instruct:free', label: 'Llama 3.2 1B (Free, Fastest)', contextWindow: '128k' },
+    { id: 'microsoft/phi-3.5-mini-instruct:free', label: 'Phi-3.5 Mini (Free, Fast)', contextWindow: '128k' },
+    { id: 'google/gemma-2-9b-it:free', label: 'Gemma 2 9B (Free)', contextWindow: '8k' },
+    { id: 'google/gemma-2-2b-it:free', label: 'Gemma 2 2B (Free, Tiny)', contextWindow: '8k' },
+    { id: 'qwen/qwen2.5-7b-instruct:free', label: 'Qwen 2.5 7B (Free)', contextWindow: '32k' },
+    { id: 'qwen/qwen2.5-3b-instruct:free', label: 'Qwen 2.5 3B (Free, Fast)', contextWindow: '32k' },
+    { id: 'mistralai/mistral-7b-instruct:free', label: 'Mistral 7B (Free, Classic)', contextWindow: '32k' },
+    { id: 'microsoft/phi-3-mini-128k-instruct:free', label: 'Phi-3 Mini 128k (Free)', contextWindow: '128k' },
+    { id: 'huggingfaceh4/zephyr-7b-beta:free', label: 'Zephyr 7B Beta (Free)', contextWindow: '32k' },
+    { id: 'nousresearch/nous-hermes-2-mistral-7b-dpo:free', label: 'Nous Hermes 2 Mistral 7B (Free)', contextWindow: '32k' },
+    { id: 'openchat/openchat-7b:free', label: 'OpenChat 7B (Free)', contextWindow: '32k' },
+    { id: 'undi95/toppy-m-7b:free', label: 'Toppy M 7B (Free)', contextWindow: '32k' },
+    { id: 'gryphe/mythomist-7b:free', label: 'Mythomist 7B (Free, Creative)', contextWindow: '32k' },
+    { id: 'cognitivecomputations/dolphin-2.9.2-mistral-7b:free', label: 'Dolphin 2.9 Mistral 7B (Free)', contextWindow: '32k' },
+    
+    // === LOW-COST / HIGH-VALUE MODELS ===
     { id: 'openai/gpt-4o-mini', label: 'OpenAI GPT-4o Mini (Fast Voice)', contextWindow: '128k' },
     { id: 'anthropic/claude-3.5-haiku', label: 'Claude 3.5 Haiku (Conversational)', contextWindow: '200k' },
     { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (Low Latency)', contextWindow: '1M' },
     { id: 'meta-llama/llama-3.3-70b-instruct', label: 'Llama 3.3 70B Instruct', contextWindow: '128k' },
+    { id: 'meta-llama/llama-3.1-405b-instruct', label: 'Llama 3.1 405B (Flagship)', contextWindow: '128k' },
+    { id: 'qwen/qwen-2.5-72b-instruct', label: 'Qwen 2.5 72B (Code/Math)', contextWindow: '32k' },
+    { id: 'mistralai/mistral-large-2407', label: 'Mistral Large 2 (Multilingual)', contextWindow: '128k' },
+    { id: 'nvidia/nemotron-3-ultra', label: 'Nemotron 3 Ultra (Reasoning)', contextWindow: '128k' },
+    { id: 'cohere/command-r-plus', label: 'Command R+ (RAG Optimized)', contextWindow: '128k' },
+    { id: 'google/gemini-2.0-flash-exp', label: 'Gemini 2.0 Flash (Experimental)', contextWindow: '1M' },
   ],
   nvidia: [
     { id: 'meta/llama-3.3-70b-instruct', label: 'NVIDIA NIM Llama 3.3 70B', contextWindow: '128k' },
