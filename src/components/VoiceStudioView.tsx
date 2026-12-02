@@ -12,6 +12,7 @@ import {
   Sparkles,
   Trash2,
   Edit3,
+  Info,
 } from 'lucide-react';
 import { DEFAULT_VOICE_PROFILES } from '../core/commands.ts';
 import type { AppSettings, VoiceProfile, VoiceProfileId } from '../core/types.ts';
@@ -74,8 +75,16 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
   );
   const [expandedVoiceId, setExpandedVoiceId] = useState<VoiceProfileId | null>(null);
 
+  const isVercel = typeof window !== 'undefined' && window.location.hostname.includes('vercel.app');
+  const [vercelFishWarning, setVercelFishWarning] = useState(false);
+
   const handleSaveFishKey = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isVercel) {
+      setVercelFishWarning(true);
+      setTimeout(() => setVercelFishWarning(false), 5000);
+      return;
+    }
     setSavingKey(true);
     try {
       await onSaveFishApiKey(fishKeyInput);
@@ -501,10 +510,11 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
               onChange={(e) => setFishKeyInput(e.target.value)}
               placeholder={fishAudioConfigured ? 'Replace Fish Audio API key...' : 'Enter Fish Audio API key...'}
               className="glass-input min-h-[44px] w-full rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder:text-slate-500 sm:w-60"
+              disabled={isVercel}
             />
             <motion.button
               type="submit"
-              disabled={savingKey || !fishKeyInput.trim()}
+              disabled={savingKey || !fishKeyInput.trim() || isVercel}
               className="pressable glass-surface inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium text-slate-100 hover:bg-white/10 disabled:opacity-40 whitespace-nowrap shrink-0"
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
@@ -517,6 +527,18 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
               <span>{keySavedFlash ? 'Saved' : 'Save Key'}</span>
             </motion.button>
           </form>
+          {isVercel && (
+            <motion.p
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-2 flex items-center gap-1.5 text-[11px] text-amber-300"
+            >
+              <Info className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
+              <span>
+                On Vercel, Fish Audio key must be set in <strong>Vercel Dashboard → Environment Variables</strong> as <code className="px-1.5 py-0.5 rounded bg-black/30 font-mono text-amber-200">FISH_AUDIO_API_KEY</code>.
+              </span>
+            </motion.p>
+          )}
         </div>
 
         {/* Search Fish Audio Catalog */}

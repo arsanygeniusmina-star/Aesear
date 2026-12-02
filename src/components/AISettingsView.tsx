@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { CheckCircle2, AlertCircle, Zap, Save, Check } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Zap, Save, Check, Info, AlertTriangle } from 'lucide-react';
 import { calculateRobotAge } from '../core/identity.ts';
 import type { AIProviderConfig, AIProviderId, AppSettings } from '../core/types.ts';
 
@@ -70,6 +70,10 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
   const models = modelCatalog[selectedTab] ?? [];
   const age = calculateRobotAge(settings.creationDate);
 
+  const [vercelWarning, setVercelWarning] = useState(false);
+
+  const isVercel = typeof window !== 'undefined' && window.location.hostname.includes('vercel.app');
+
   const handleSaveProvider = async (e: React.FormEvent) => {
     e.preventDefault();
     const patch: Partial<AIProviderConfig & { apiKey?: string }> = {
@@ -79,14 +83,23 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
       temperature: currentProvider.temperature,
       maxTokens: currentProvider.maxTokens,
     };
-    if (apiKeyDraft.trim()) {
-      patch.apiKey = apiKeyDraft.trim();
+    const hasApiKeyInput = apiKeyDraft.trim();
+    if (hasApiKeyInput) {
+      if (isVercel) {
+        setVercelWarning(true);
+        setTimeout(() => setVercelWarning(false), 5000);
+        // Don't include API key in patch on Vercel - it won't persist
+      } else {
+        patch.apiKey = apiKeyDraft.trim();
+      }
     }
     await onUpdateProvider(selectedTab, patch);
-    setApiKeyDraft('');
-    setCustomModel('');
-    setSavedFlash(true);
-    setTimeout(() => setSavedFlash(false), 1800);
+    if (!isVercel || !hasApiKeyInput) {
+      setApiKeyDraft('');
+      setCustomModel('');
+      setSavedFlash(true);
+      setTimeout(() => setSavedFlash(false), 1800);
+    }
   };
 
   const handleRunTest = async () => {
@@ -295,6 +308,18 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
                   }
                   className="glass-input mt-1.5 min-h-[44px] w-full rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder:text-slate-500"
                 />
+                {isVercel && (
+                  <motion.p
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mt-2 flex items-center gap-1.5 text-[11px] text-amber-300"
+                  >
+                    <Info className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
+                    <span>
+                      On Vercel, API keys must be set in <strong>Vercel Dashboard → Environment Variables</strong> (not here).
+                    </span>
+                  </motion.p>
+                )}
               </motion.div>
 
               <motion.div
@@ -372,6 +397,25 @@ export const AISettingsView: React.FC<AISettingsViewProps> = ({
                 <span>{testing ? 'Testing...' : 'Test Connection'}</span>
               </motion.button>
             </motion.div>
+
+            {vercelWarning && (
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                className="flex items-center gap-2.5 rounded-2xl border border-amber-400/40 bg-amber-500/15 p-3.5 text-xs text-amber-100"
+                role="alert"
+              >
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+                <span>
+                  <strong>Vercel Deployment Detected:</strong> API keys cannot be saved from the UI.
+                  Set <code className="px-1.5 py-0.5 rounded bg-black/30 font-mono text-amber-200">OPENROUTER_API_KEY</code>,{' '}
+                  <code className="px-1.5 py-0.5 rounded bg-black/30 font-mono text-amber-200">NVIDIA_API_KEY</code>,{' '}
+                  or <code className="px-1.5 py-0.5 rounded bg-black/30 font-mono text-amber-200">GEMINI_API_KEY</code> in
+                  Vercel Dashboard → Settings → Environment Variables, then redeploy.
+                </span>
+              </motion.div>
+            )}
 
             {testResult && (
               <motion.div
