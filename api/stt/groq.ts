@@ -3,7 +3,7 @@ import { hasGroqApiKey } from '../src/server/secretStore.ts';
 import { transcribeWithGroq } from '../src/server/groqService.ts';
 
 export const config = {
-  api: { bodyParser: { sizeLimit: '7mb' } },
+  api: { bodyParser: { sizeLimit: '4mb' } },
   maxDuration: 45,
 };
 
