@@ -1,0 +1,8 @@
+{
+  "firestore": [
+    {
+      "database": "ai-studio-arsear-bca175a7-1e4b-4307-a543-691477094820",
+      "rules": "firestore.rules"
+    }
+  ]
+}
