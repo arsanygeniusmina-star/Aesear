@@ -3,8 +3,13 @@ import {
   setServerSecret,
   getServerAIKeySummaries,
 } from '../../../../src/server/secretStore.ts';
+import { verifyFirebaseIdToken } from '../../../../src/server/requestAuth.ts';
 
-export default function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (!(await verifyFirebaseIdToken(req.headers.authorization))) {
+    res.status(401).json({ error: 'Sign-in required.', code: 'AUTH_REQUIRED' });
+    return;
+  }
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     res.status(405).json({ error: 'Method not allowed.' });
