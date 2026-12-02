@@ -65,7 +65,7 @@ function getFallbackSettings(): AppSettings {
     masterVolume: 0.95,
     speechSpeed: 1.0,
     activeAiProvider: getDefaultPreferredProvider(),
-    fishAudioModel: 's2.1-pro',
+    fishAudioModel: 's2.1-pro-free',
   };
 }
 
@@ -210,7 +210,7 @@ async function startServer() {
       res.status(code === 'TTS_SYNTHESIS_FAILED' ? 502 : 422).json({
         error: msg,
         code,
-        fallbackAvailable: true,
+        fallbackAvailable: false,
       });
     }
   });
