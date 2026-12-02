@@ -228,7 +228,7 @@ const FALLBACK_CHAIN: Array<{ provider: AIProviderId; model: string; label: stri
   { provider: 'openrouter', model: 'openchat/openchat-7b:free', label: 'OpenChat 7B Free' },
   { provider: 'openrouter', model: 'baidu/ernie-5.5-flash-preview:free', label: 'ERNIE 5.5 Flash Free (alt)' },
   
-  // Tier 2: NVIDIA NIM (fast, reliable - moved up from Tier 4)
+  // Tier 2: NVIDIA NIM (fast, reliable)
   { provider: 'nvidia', model: 'meta/llama-3.3-70b-instruct', label: 'NVIDIA NIM Llama 3.3 70B' },
   { provider: 'nvidia', model: 'nvidia/llama-3.1-nemotron-70b-instruct', label: 'NVIDIA NIM Nemotron 70B' },
   { provider: 'nvidia', model: 'microsoft/phi-3.5-mini-instruct', label: 'Phi-3.5 Mini NIM' },
@@ -244,29 +244,34 @@ const FALLBACK_CHAIN: Array<{ provider: AIProviderId; model: string; label: stri
   { provider: 'gemini', model: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite' },
 ];
 
-// Track provider health to avoid hammering failing services
-const providerHealth = new Map<AIProviderId, { failures: number; lastFailure: number; cooldownUntil: number }>();
+// Track model health to avoid hammering failing models
+const modelHealth = new Map<string, { failures: number; lastFailure: number; cooldownUntil: number }>();
 
-function isProviderHealthy(provider: AIProviderId): boolean {
-  const health = providerHealth.get(provider);
+function getModelKey(provider: AIProviderId, model: string): string {
+  return `${provider}:${model}`;
+}
+
+function isModelHealthy(provider: AIProviderId, model: string): boolean {
+  const health = modelHealth.get(getModelKey(provider, model));
   if (!health) return true;
   if (Date.now() < health.cooldownUntil) return false;
   return health.failures < 5;
 }
 
-function recordFailure(provider: AIProviderId, isRateLimit: boolean) {
-  const health = providerHealth.get(provider) || { failures: 0, lastFailure: 0, cooldownUntil: 0 };
+function recordModelFailure(provider: AIProviderId, model: string, isRateLimit: boolean) {
+  const key = getModelKey(provider, model);
+  const health = modelHealth.get(key) || { failures: 0, lastFailure: 0, cooldownUntil: 0 };
   health.failures++;
   health.lastFailure = Date.now();
   if (isRateLimit) {
-    // Exponential cooldown: 30s, 60s, 120s, 240s, 480s (max 5 failures)
     health.cooldownUntil = Date.now() + Math.min(30000 * Math.pow(2, health.failures - 1), 480000);
   }
-  providerHealth.set(provider, health);
+  modelHealth.set(key, health);
 }
 
-function recordSuccess(provider: AIProviderId) {
-  const health = providerHealth.get(provider);
+function recordModelSuccess(provider: AIProviderId, model: string) {
+  const key = getModelKey(provider, model);
+  const health = modelHealth.get(key);
   if (health) {
     health.failures = Math.max(0, health.failures - 1);
     health.cooldownUntil = 0;
@@ -429,8 +434,8 @@ export async function streamAIResponse(params: {
   
   for (const entry of attemptOrder) {
     if (signal?.aborted) break;
-    if (!isProviderHealthy(entry.provider)) {
-      console.log(`[FALLBACK] Skipping ${entry.label} (provider unhealthy)`);
+    if (!isModelHealthy(entry.provider, entry.model)) {
+      console.log(`[FALLBACK] Skipping ${entry.label} (model unhealthy)`);
       continue;
     }
     
@@ -444,12 +449,12 @@ export async function streamAIResponse(params: {
     
     try {
       await tryProvider(entry.provider, entry.model, config, systemPrompt, messages, callbacks, signal);
-      recordSuccess(entry.provider);
+      recordModelSuccess(entry.provider, entry.model);
       console.log(`[FALLBACK] Success with ${entry.label}`);
       return;
     } catch (err) {
       const isRateLimit = isRateLimitError(err);
-      recordFailure(entry.provider, isRateLimit);
+      recordModelFailure(entry.provider, entry.model, isRateLimit);
       lastError = err instanceof Error ? err : new Error(String(err));
       console.warn(`[FALLBACK] ${entry.label} failed: ${lastError.message}`);
       
@@ -464,7 +469,7 @@ export async function streamAIResponse(params: {
     }
   }
   
-  throw lastError ?? new Error('All AI providers exhausted (rate limited, no keys, or unhealthy).');
+  throw lastError ?? new Error('All AI models exhausted (rate limited, no keys, or unhealthy). Try again in a few minutes.');
 }
 
 export async function testAIProviderConnection(

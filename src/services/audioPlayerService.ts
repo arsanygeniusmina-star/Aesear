@@ -166,71 +166,70 @@ class AudioPlayerEngine {
 
     if (pool.length === 0) return voices[0];
 
-    // Comprehensive gender hints for US and UK voices across browsers
-    const maleHints = /\b(male|man|daniel|george|ryan|arthur|david|mark|alex|guy|oliver|thomas|brian|andrew|harry|alfie|archie|jack|jacob|noah|ethan|liam|logan|lucas|mason|owen|sebastian|brandon|christian|connor|cameron|carter|caleb|chase|colin|craig|derek|dominic|dylan|edward|eli|evan|francis|gabriel|gavin|grant|gregory|harrison|henry|ian|isaac|jack|james|jason|jeremy|jordan|justin|kevin|kyle|luke|mason|matthew|nathan|nicholas|nolan|owen|parker|peter|philip|richard|robert|ryan|samuel|sean|sebastian|simon|stephen|thomas|tyler|vincent|william|wyatt|zachary)\b/i;
+    // === MALE VOICE DETECTION ===
+    // Aggressive male voice detection for all browsers
+    const maleNameHints = /\b(male|man|boy|guy|gentleman|daniel|george|ryan|arthur|david|mark|alex|oliver|thomas|brian|andrew|harry|alfie|archie|jack|jacob|noah|ethan|liam|logan|lucas|mason|sebastian|brandon|christian|connor|cameron|carter|caleb|chase|colin|craig|derek|dominic|dylan|edward|eli|evan|francis|gabriel|gavin|grant|gregory|harrison|henry|ian|isaac|jeremy|jordan|justin|kevin|kyle|luke|matthew|nathan|nicholas|nolan|owen|parker|peter|philip|richard|robert|samuel|sean|simon|stephen|tyler|vincent|william|wyatt|zachary|microsoft david|google us english|google uk english male|microsoft george)\b/i;
     
-    const femaleHints = /\b(female|woman|libby|sonia|samantha|victoria|kate|emma|serena|aria|jenny|ava|zoe|chloe|grace|lily|olivia|amelia|isla|mia|sophie|isabella|chloe|grace|lily|olivia|amelia|isla|mia|sophie|isabella|abigail|addison|alexandra|alice|allison|amanda|andrea|angela|anna|ashley|audrey|autumn|bailey|brooklyn|camila|caroline|chloe|claire|daisy|delilah|elena|elizabeth|ella|emily|eva|evelyn|faith|gabriella|gianna|grace|hannah|harper|hazel|ivy|jasmine|josephine|julia|kennedy|kylie|layla|leah|lillian|luce|luna|lydia|madeline|maria|melanie|melody|mia|mila|naomi|natalie|nora|olivia|paisley|peyton|piper|quinn|reagan|riley|ruby|sadie|savannah|scarlett|serenity|skylar|sofia|stella|summer|taylor|valentina|victoria|vivian|willow|zoey)\b/i;
+    const femaleNameHints = /\b(female|woman|girl|lady|gentlewoman|samantha|victoria|kate|emma|serena|aria|jenny|ava|zoe|chloe|grace|lily|olivia|amelia|isla|mia|sophie|isabella|abigail|addison|alexandra|alice|allison|amanda|andrea|angela|anna|ashley|audrey|autumn|bailey|brooklyn|camila|caroline|claire|daisy|delilah|elena|elizabeth|ella|emily|eva|evelyn|faith|gabriella|gianna|hannah|harper|hazel|ivy|jasmine|josephine|julia|kennedy|kylie|layla|leah|lillian|luce|luna|lydia|madeline|maria|melanie|melody|mia|mila|naomi|natalie|nora|paisley|peyton|piper|quinn|reagan|riley|ruby|sadie|savannah|scarlett|serenity|skylar|sofia|stella|summer|taylor|valentina|vivian|willow|zachary|microsoft zira|microsoft hazel|google us english female|google uk english female|libby|sonia)\b/i;
 
-    const gendered = pool.find((v) => {
-      const name = v.name.toLowerCase();
-      if (profile.gender === 'male') {
-        return maleHints.test(v.name);
-      } else {
-        return femaleHints.test(v.name);
-      }
-    });
-    
-    if (gendered) return gendered;
-    
-    // Fallback: use voice URI patterns for common browser voices
-    const fallbackByURI = pool.find((v) => {
-      const uri = v.voiceURI?.toLowerCase() || '';
-      const name = v.name.toLowerCase();
-      const lang = v.lang.toLowerCase();
-      
-      if (profile.gender === 'male') {
-        // US male voice patterns
-        if (lang.startsWith('en-us') || lang.startsWith('en-us')) {
-          if (uri.includes('male') || uri.includes('man') || name.includes('male') || 
-              name.includes('daniel') || name.includes('alex') || name.includes('david') ||
-              name.includes('mark') || name.includes('ryan') || name.includes('thomas') ||
+    // Step 1: Find male voice by name hints
+    if (profile.gender === 'male') {
+      const maleVoice = pool.find((v) => {
+        const name = v.name.toLowerCase();
+        return maleNameHints.test(name);
+      });
+      if (maleVoice) return maleVoice;
+    }
+
+    // Step 2: Find male voice by URI patterns (Android Chrome often uses URI-based naming)
+    if (profile.gender === 'male') {
+      const maleByURI = pool.find((v) => {
+        const uri = (v.voiceURI || '').toLowerCase();
+        const name = v.name.toLowerCase();
+        const lang = v.lang.toLowerCase();
+        
+        // US English male
+        if (lang.startsWith('en-us') || lang.startsWith('en_us')) {
+          if (uri.includes('male') || uri.includes('man') || name.includes('male') || name.includes('man') ||
+              name.includes('david') || name.includes('mark') || name.includes('daniel') ||
               name.includes('microsoft david') || name.includes('google us english') ||
-              name.includes('alex') || name.includes('tom') || name.includes('speech'))
+              name.includes('alex') || name.includes('tom') || name.includes('speech') ||
+              name.includes('google us'))
             return true;
         }
-        // UK male
-        if (lang.startsWith('en-gb')) {
-          if (uri.includes('male') || uri.includes('man') || name.includes('brian') ||
-              name.includes('george') || name.includes('harry') || name.includes('arthur') ||
-              name.includes('google uk english male') || name.includes('microsoft george'))
+        // UK English male
+        if (lang.startsWith('en-gb') || lang.startsWith('en_gb')) {
+          if (uri.includes('male') || uri.includes('man') || name.includes('male') || name.includes('man') ||
+              name.includes('brian') || name.includes('george') || name.includes('harry') ||
+              name.includes('arthur') || name.includes('microsoft george') ||
+              name.includes('google uk english male'))
             return true;
         }
-      } else {
-        // US female
-        if (lang.startsWith('en-us') || lang.startsWith('en-us')) {
-          if (uri.includes('female') || uri.includes('woman') || name.includes('female') ||
-              name.includes('samantha') || name.includes('victoria') || name.includes('kate') ||
-              name.includes('zoe') || name.includes('susan') || name.includes('zira') ||
-              name.includes('microsoft zira') || name.includes('google us english') ||
-              name.includes('samantha') || name.includes('allison'))
-            return true;
+        return false;
+      });
+      if (maleByURI) return maleByURI;
+    }
+
+    // Step 3: For male gender, avoid clearly female voices
+    if (profile.gender === 'male') {
+      const nonFemale = pool.find((v) => {
+        const name = v.name.toLowerCase();
+        const uri = (v.voiceURI || '').toLowerCase();
+        // Skip clearly female voices
+        if (femaleNameHints.test(name) || uri.includes('female') || uri.includes('woman')) {
+          return false;
         }
-        // UK female
-        if (lang.startsWith('en-gb')) {
-          if (uri.includes('female') || uri.includes('woman') || name.includes('hazel') ||
-              name.includes('susan') || name.includes('libby') || name.includes('emma') ||
-              name.includes('google uk english female') || name.includes('microsoft hazel'))
-            return true;
-        }
-      }
-      return false;
-    });
+        return true;
+      });
+      if (nonFemale) return nonFemale;
+    }
+
+    // Step 4: Last resort - pick first voice in pool for male, or last for female
+    if (profile.gender === 'male') {
+      return pool[0] || pool[pool.length - 1] || voices[0];
+    }
     
-    if (fallbackByURI) return fallbackByURI;
-    
-    // Last resort: pick by lang code and gender position in pool
-    const genderIndex = profile.gender === 'male' ? 0 : Math.min(1, pool.length - 1);
-    return pool[genderIndex] || pool[0];
+    return pool[pool.length - 1] || pool[0] || voices[0];
   }
 
   private speakWithBrowserFallback(options: SpeakOptions): Promise<void> {
