@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 interface FirebaseLookupResponse {
@@ -23,12 +24,12 @@ export async function verifyFirebaseIdToken(
     ? header.match(/^Bearer\s+([^\s]+)$/i)
     : null;
   const token = match?.[1];
-  if (!token) return null;
+  if (!token || token.length > 4096) return null;
 
-  const cached = verifiedTokens.get(token);
+  const cacheKey = createHash('sha256').update(token).digest('hex');
+  const cached = verifiedTokens.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.uid;
-  if (cached) verifiedTokens.delete(token);
-
+  if (cached) verifiedTokens.delete(cacheKey);
   const apiKey = process.env.FIREBASE_API_KEY || firebaseConfig.apiKey;
   if (!apiKey) return null;
 
@@ -53,12 +54,11 @@ export async function verifyFirebaseIdToken(
     }
 
     // Cache successful verification briefly to avoid a lookup on every TTS/STT turn.
-    verifiedTokens.set(token, { uid: user.localId, expiresAt: Date.now() + 45_000 });
+    verifiedTokens.set(cacheKey, { uid: user.localId, expiresAt: Date.now() + 45_000 });
     if (verifiedTokens.size > 1500) {
       const now = Date.now();
       for (const [key, value] of verifiedTokens) {
-        if (value.expiresAt <= now) verifiedTokens.delete(key);
-      }
+        if (value.expiresAt <= now) verifiedTokens.delete(key);      }
       while (verifiedTokens.size > 1200) {
         const oldest = verifiedTokens.keys().next().value;
         if (!oldest) break;
@@ -73,3 +73,60 @@ export async function verifyFirebaseIdToken(
   }
 }
 
+
+const requestWindows = new Map<string, number[]>();
+
+/** Best-effort per-instance sliding-window limiter; use a shared store for a
+ * strict global limit across independent serverless instances. */
+export function consumeUserRateLimit(
+  uid: string,
+  scope: string,
+  maxRequests: number,
+  windowMs = 60_000,
+): { allowed: boolean; retryAfterMs: number } {
+  const now = Date.now();
+  const key = scope + ':' + uid;
+  const recent = (requestWindows.get(key) || []).filter((stamp) => now - stamp < windowMs);
+  if (recent.length >= maxRequests) {
+    requestWindows.set(key, recent);
+    return { allowed: false, retryAfterMs: Math.max(1, windowMs - (now - recent[0])) };
+  }
+  recent.push(now);
+  requestWindows.set(key, recent);
+  if (requestWindows.size > 5000) {
+    for (const [windowKey, stamps] of requestWindows) {
+      if (stamps.every((stamp) => now - stamp >= windowMs)) requestWindows.delete(windowKey);
+    }
+  }
+  return { allowed: true, retryAfterMs: 0 };
+}
+
+interface AuthResponseLike {
+  status(code: number): { json(body: unknown): unknown };
+  setHeader(name: string, value: string): unknown;
+}
+
+export async function requireVerifiedUser(
+  authorization: string | string[] | undefined,
+  res: AuthResponseLike,
+  limit?: { scope: string; maxRequests: number; windowMs?: number },
+): Promise<string | null> {
+  const uid = await verifyFirebaseIdToken(authorization);
+  if (!uid) {
+    res.status(401).json({ error: 'Sign-in required.', code: 'AUTH_REQUIRED' });
+    return null;
+  }
+  if (limit) {
+    const result = consumeUserRateLimit(uid, limit.scope, limit.maxRequests, limit.windowMs);
+    if (!result.allowed) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+      res.status(429).json({
+        error: 'Too many requests. Please wait briefly and try again.',
+        code: 'RATE_LIMITED',
+        retryAfterMs: result.retryAfterMs,
+      });
+      return null;
+    }
+  }
+  return uid;
+}
