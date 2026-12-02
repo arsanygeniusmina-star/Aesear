@@ -76,7 +76,7 @@ export function buildDefaultSettings(defaultAiProvider: AIProviderId): AppSettin
     masterVolume: 0.95,
     speechSpeed: 1.0,
     activeAiProvider: defaultAiProvider,
-    fishAudioModel: 's2.1-pro',
+    fishAudioModel: 's2.1-pro-free',
   };
 }
 
@@ -131,6 +131,9 @@ export async function ensureUserSeeded(
       const settingsMigration: Record<string, unknown> = {};
       if (existingSettings.activeAiProvider !== 'nvidia') {
         settingsMigration.activeAiProvider = 'nvidia';
+      }
+      if (!existingSettings.fishAudioModel || existingSettings.fishAudioModel === 's2.1-pro') {
+        settingsMigration.fishAudioModel = 's2.1-pro-free';
       }
       if ('ttsFallbackEnabled' in existingSettings) {
         settingsMigration.ttsFallbackEnabled = deleteField();
@@ -291,7 +294,7 @@ export function subscribeUserWorkspace(
         masterVolume: Number(d.masterVolume ?? 0.95),
         speechSpeed: Number(d.speechSpeed ?? 1.0),
         activeAiProvider: 'nvidia',
-        fishAudioModel: String(d.fishAudioModel || 's2.1-pro'),
+        fishAudioModel: String(d.fishAudioModel || 's2.1-pro-free'),
       });
     },
     (err) => handleFirestoreError(err, OperationType.GET, `users/${uid}/settings/app`)
