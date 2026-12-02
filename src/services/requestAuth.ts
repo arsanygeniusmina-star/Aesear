@@ -4,7 +4,7 @@ import { auth } from '../firebase/config.ts';
 export async function getFirebaseAuthHeaders(): Promise<{ Authorization: string }> {
   const user = auth.currentUser;
   if (!user) {
-    throw new Error('Sign in to ARSEAR before using its AI and voice services.');
+    throw new Error('Guest session is not ready yet. Reload ARSEAR and try again.');
   }
   return { Authorization: 'Bearer ' + await user.getIdToken() };
 }
