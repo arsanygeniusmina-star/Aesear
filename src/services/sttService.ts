@@ -54,6 +54,16 @@ export function isWebSpeechRecognitionSupported(): boolean {
   return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
 }
 
+export function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android|iPhone|iPad|iPod|Mobile|IEMobile|Opera Mini/i.test(navigator.userAgent);
+}
+
+export function isAndroidChrome(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android/i.test(navigator.userAgent) && /Chrome/i.test(navigator.userAgent);
+}
+
 export async function inspectAudioHardware(): Promise<AudioDeviceSummary> {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices) {
     return {
@@ -164,10 +174,15 @@ export class SpeechRecognitionController {
 
   async start(continuousHandsFree = true): Promise<boolean> {
     if (!isWebSpeechRecognitionSupported()) {
-      this.callbacks.onError(
-        'STT_UNSUPPORTED',
-        'Web Speech API SpeechRecognition is unavailable in this browser. Use the manual text input fallback or Android Chrome.'
-      );
+      const isMobile = isMobileDevice();
+      const isAndroid = isAndroidChrome();
+      let msg = 'Web Speech API SpeechRecognition is unavailable in this browser.';
+      if (isMobile) {
+        msg += ' On mobile, try: 1) Use Chrome/Edge, 2) Allow microphone permission, 3) Tap the microphone button to start.';
+      } else {
+        msg += ' Use the manual text input fallback.';
+      }
+      this.callbacks.onError('STT_UNSUPPORTED', msg);
       return false;
     }
 
@@ -185,6 +200,13 @@ export class SpeechRecognitionController {
 
     this.keepAlive = continuousHandsFree;
     this.suspended = false;
+    
+    // On mobile, ensure we have user gesture before starting
+    if (isMobileDevice()) {
+      // Small delay to ensure gesture is registered
+      await new Promise(r => setTimeout(r, 100));
+    }
+    
     this.startEngine();
     return true;
   }
@@ -208,10 +230,19 @@ export class SpeechRecognitionController {
     }
 
     const rec = new Ctor();
-    rec.continuous = true;
+    
+    // Mobile-friendly settings
+    const isAndroid = isAndroidChrome();
+    rec.continuous = !isAndroid; // Android Chrome often fails with continuous=true
     rec.interimResults = true;
     rec.lang = this.lang;
     rec.maxAlternatives = 1;
+    
+    // Android Chrome needs these settings
+    if (isAndroid) {
+      (rec as any).interimResults = true;
+      (rec as any).continuous = false; // Force single recognition on Android
+    }
 
     rec.onstart = () => {
       this.callbacks.onListeningChange(true);
@@ -261,7 +292,12 @@ export class SpeechRecognitionController {
       }
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
         this.keepAlive = false;
-        this.callbacks.onError('MIC_PERMISSION_DENIED', 'Microphone permission denied.');
+        const isMobile = isMobileDevice();
+        let msg = 'Microphone permission denied.';
+        if (isMobile) {
+          msg += ' On mobile: Settings → Site permissions → Microphone → Allow.';
+        }
+        this.callbacks.onError('MIC_PERMISSION_DENIED', msg);
         return;
       }
       if (event.error === 'audio-capture') {
@@ -269,18 +305,29 @@ export class SpeechRecognitionController {
         this.callbacks.onError('MIC_UNAVAILABLE', 'No active microphone detected.');
         return;
       }
-      this.callbacks.onError('STT_ERROR', `Speech recognition error: ${event.error}`);
+      if (event.error === 'network') {
+        this.keepAlive = false;
+        this.callbacks.onError('STT_NETWORK', 'Network error. Check internet connection.');
+        return;
+      }
+      // Log but don't stop on recoverable errors
+      console.warn('[STT] Recognition error:', event.error);
     };
 
     rec.onend = () => {
       this.clearSilenceTimer();
       this.callbacks.onListeningChange(false);
+      
+      // On Android Chrome, recognition stops after each utterance - restart immediately
+      const isAndroid = isAndroidChrome();
+      const restartDelay = isAndroid ? 100 : 260;
+      
       if (this.keepAlive && !this.suspended) {
         window.setTimeout(() => {
           if (this.keepAlive && !this.suspended) {
             this.startEngine();
           }
-        }, 260);
+        }, restartDelay);
       }
     };
 
