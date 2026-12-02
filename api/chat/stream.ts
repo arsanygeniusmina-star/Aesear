@@ -46,7 +46,6 @@ function getFallbackSettings(): AppSettings {
     speechSpeed: 1.0,
     activeAiProvider: getDefaultPreferredProvider(),
     fishAudioModel: 's2.1-pro',
-    ttsFallbackEnabled: false,
   };
 }
 
