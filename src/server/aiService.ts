@@ -61,6 +61,11 @@ async function streamOpenAICompatible(params: {
 }): Promise<void> {
   const { url, apiKey, extraHeaders, config, systemPrompt, messages, callbacks, signal } = params;
 
+  // Validate API key before making request
+  if (!apiKey || apiKey.trim() === '') {
+    throw new Error('No API key provided. Configure in Vercel Dashboard → Environment Variables.');
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error('AI request timed out')), config.timeoutMs);
   if (signal) {
@@ -68,25 +73,36 @@ async function streamOpenAICompatible(params: {
   }
 
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-        ...(extraHeaders ?? {}),
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...messages,
-        ],
-        temperature: config.temperature,
-        max_tokens: config.maxTokens,
-        stream: config.streaming,
-      }),
-      signal: controller.signal,
-    });
+    console.log(`[NVIDIA] Attempting request to: ${url}`);
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+          ...(extraHeaders ?? {}),
+        },
+        body: JSON.stringify({
+          model: config.model,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...messages,
+          ],
+          temperature: config.temperature,
+          max_tokens: config.maxTokens,
+          stream: config.streaming,
+        }),
+        signal: controller.signal,
+      });
+    } catch (fetchErr) {
+      // Network-level error (DNS, CORS, timeout, connection refused)
+      const fetchError = fetchErr instanceof Error ? fetchErr : new Error(String(fetchErr));
+      console.error(`[NVIDIA] Network error:`, fetchError.message);
+      throw new Error(`Network error: ${fetchError.message}. Check API endpoint, CORS, and network connectivity.`);
+    }
+
+    console.log(`[NVIDIA] Response status: ${response.status}`);
 
     if (!response.ok) {
       const errBody = await response.text().catch(() => '');
@@ -215,6 +231,7 @@ export async function streamAIResponse(params: {
         return; // Success
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
+        console.error(`[NVIDIA] Endpoint ${baseUrl} failed:`, lastError.message);
         // If it's a 404, try the next endpoint
         if (!/404/.test(lastError.message)) {
           throw lastError; // Non-404 error, don't retry
