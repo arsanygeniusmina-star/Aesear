@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { verifyFirebaseIdToken } from '../../src/server/requestAuth.ts';
+import { requireVerifiedUser } from '../../src/server/requestAuth.ts';
 
 export const config = { maxDuration: 60 };
 import {
@@ -51,10 +51,11 @@ function getFallbackSettings(): AppSettings {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!(await verifyFirebaseIdToken(req.headers.authorization))) {
-    res.status(401).json({ error: 'Sign-in required.', code: 'AUTH_REQUIRED' });
-    return;
-  }
+  const authenticatedUid = await requireVerifiedUser(req.headers.authorization, res, {
+    scope: 'chat',
+    maxRequests: 24,
+  });
+  if (!authenticatedUid) return;
   const {
     conversationId,
     userText,
@@ -75,8 +76,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     aiConfig?: Partial<AIProviderConfig>;
   };
 
-  if (!conversationId || !userText || !userText.trim()) {
+  if (typeof conversationId !== 'string' || !conversationId.trim() || conversationId.length > 160 || typeof userText !== 'string' || !userText.trim()) {
     res.status(400).json({ error: 'conversationId and userText are required.' });
+    return;
+  }
+
+  if (userText.length > 8000) {
+    res.status(413).json({ error: 'Message is too long. Keep each message under 8,000 characters.' });
     return;
   }
 
@@ -93,13 +99,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const settings: AppSettings = { ...getFallbackSettings(), ...(rawSettings ?? {}) };
   const voiceList: VoiceProfile[] =
     Array.isArray(rawVoices) && rawVoices.length > 0
-      ? rawVoices
+      ? rawVoices.slice(0, 4)
       : Object.values(DEFAULT_VOICE_PROFILES);
   const getVoice = (id: VoiceProfileId): VoiceProfile =>
     voiceList.find((v) => v.id === id) ?? DEFAULT_VOICE_PROFILES[id] ?? DEFAULT_VOICE_PROFILES.american_male;
 
-  const existingMemories: MemoryRecord[] = Array.isArray(rawMemories) ? rawMemories : [];
-  const existingMessages: MessageRecord[] = Array.isArray(rawMessages) ? rawMessages : [];
+  const existingMemories: MemoryRecord[] = Array.isArray(rawMemories) ? rawMemories.slice(0, 40) : [];
+  const existingMessages: MessageRecord[] = Array.isArray(rawMessages) ? rawMessages.slice(-24) : [];
 
   // 1. Check dedicated spoken instruction / command parser first
   const command = parseSpokenCommand(cleanInput);
@@ -117,8 +123,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       };
       replyText = `Certainly! I've changed my voice to ${targetProfile.label}.`;
       actionMeta = { ...actionMeta, voiceId: command.voiceId };
-    } else if (command.type === 'previous_voice') {
-      const prevProfile = getVoice(settings.previousVoiceId);
+    } else if (command.type === 'previous_voice') {      const prevProfile = getVoice(settings.previousVoiceId);
       settingsPatch = {
         previousVoiceId: settings.activeVoiceId,
         activeVoiceId: settings.previousVoiceId,
@@ -238,7 +243,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
   }
-
   // 3. Personality Classification (Friend vs Scientist)
   const resolvedPersonality = classifyPersonalityIntent(
     cleanInput,
@@ -358,23 +362,3 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             assistantContent: textToSave,
             spokenContent: spoken,
             personalityUsed: resolvedPersonality,
-            voiceUsed: nextSettings.activeVoiceId,
-            settings: nextSettings,
-            settingsPatch,
-            latencyMs: totalMs,
-            aiFirstTokenMs: firstTokenAt ? firstTokenAt - requestStart : totalMs,
-          });
-        },
-      },
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'AI provider stream failed';
-    sendEvent('error', {
-      code: 'AI_PROVIDER_ERROR',
-      message: `The ${activeProvider} AI service could not respond: ${msg}`,
-      provider: activeProvider,
-    });
-  } finally {
-    res.end();
-  }
-}
