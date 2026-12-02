@@ -73,11 +73,3 @@ export async function verifyFirebaseIdToken(
   }
 }
 
-export function sendAuthRequired(
-  res: { status: (code: number) => { json: (body: unknown) => unknown } },
-): void {
-  res.status(401).json({
-    error: 'Sign-in required. Please sign in again with a verified account.',
-    code: 'AUTH_REQUIRED',
-  });
-}
