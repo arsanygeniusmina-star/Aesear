@@ -208,6 +208,181 @@ async function streamOpenAICompatible(params: {
   }
 }
 
+// Fallback chain: ordered by reliability + cost (free first)
+const FALLBACK_CHAIN: Array<{ provider: AIProviderId; model: string; label: string }> = [
+  // Primary: OpenRouter free models (highest quota)
+  { provider: 'openrouter', model: 'meta-llama/llama-3.2-3b-instruct:free', label: 'Llama 3.2 3B Free' },
+  { provider: 'openrouter', model: 'meta-llama/llama-3.2-1b-instruct:free', label: 'Llama 3.2 1B Free' },
+  { provider: 'openrouter', model: 'microsoft/phi-3.5-mini-instruct:free', label: 'Phi-3.5 Mini Free' },
+  { provider: 'openrouter', model: 'google/gemma-2-9b-it:free', label: 'Gemma 2 9B Free' },
+  { provider: 'openrouter', model: 'google/gemma-2-2b-it:free', label: 'Gemma 2 2B Free' },
+  { provider: 'openrouter', model: 'qwen/qwen2.5-7b-instruct:free', label: 'Qwen 2.5 7B Free' },
+  { provider: 'openrouter', model: 'qwen/qwen2.5-3b-instruct:free', label: 'Qwen 2.5 3B Free' },
+  { provider: 'openrouter', model: 'mistralai/mistral-7b-instruct:free', label: 'Mistral 7B Free' },
+  { provider: 'openrouter', model: 'microsoft/phi-3-mini-128k-instruct:free', label: 'Phi-3 Mini 128k Free' },
+  { provider: 'openrouter', model: 'huggingfaceh4/zephyr-7b-beta:free', label: 'Zephyr 7B Free' },
+  { provider: 'openrouter', model: 'nousresearch/nous-hermes-2-mistral-7b-dpo:free', label: 'Nous Hermes 2 Free' },
+  { provider: 'openrouter', model: 'openchat/openchat-7b:free', label: 'OpenChat 7B Free' },
+  { provider: 'openrouter', model: 'baidu/ernie-5.5-flash-preview:free', label: 'ERNIE 5.5 Flash Free' },
+  { provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free', label: 'Nemotron 3 Ultra Free' },
+  
+  // Paid but reliable OpenRouter models
+  { provider: 'openrouter', model: 'openai/gpt-4o-mini', label: 'GPT-4o Mini' },
+  { provider: 'openrouter', model: 'anthropic/claude-3.5-haiku', label: 'Claude 3.5 Haiku' },
+  { provider: 'openrouter', model: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+  
+  // Gemini direct (backup)
+  { provider: 'gemini', model: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite' },
+  
+  // NVIDIA NIM (backup)
+  { provider: 'nvidia', model: 'microsoft/phi-3.5-mini-instruct', label: 'Phi-3.5 Mini NIM' },
+];
+
+// Track provider health to avoid hammering failing services
+const providerHealth = new Map<AIProviderId, { failures: number; lastFailure: number; cooldownUntil: number }>();
+
+function isProviderHealthy(provider: AIProviderId): boolean {
+  const health = providerHealth.get(provider);
+  if (!health) return true;
+  if (Date.now() < health.cooldownUntil) return false;
+  return health.failures < 5;
+}
+
+function recordFailure(provider: AIProviderId, isRateLimit: boolean) {
+  const health = providerHealth.get(provider) || { failures: 0, lastFailure: 0, cooldownUntil: 0 };
+  health.failures++;
+  health.lastFailure = Date.now();
+  if (isRateLimit) {
+    // Exponential cooldown: 30s, 60s, 120s, 240s, 480s (max 5 failures)
+    health.cooldownUntil = Date.now() + Math.min(30000 * Math.pow(2, health.failures - 1), 480000);
+  }
+  providerHealth.set(provider, health);
+}
+
+function recordSuccess(provider: AIProviderId) {
+  const health = providerHealth.get(provider);
+  if (health) {
+    health.failures = Math.max(0, health.failures - 1);
+    health.cooldownUntil = 0;
+  }
+}
+
+async function tryProvider(
+  provider: AIProviderId,
+  model: string,
+  config: AIProviderConfig,
+  systemPrompt: string,
+  messages: ChatTurnMessage[],
+  callbacks: StreamCallbacks,
+  signal?: AbortSignal
+): Promise<void> {
+  const { apiKey } = getEffectiveAIKey(provider);
+  if (!apiKey) throw new Error(`No API key for ${provider}`);
+  
+  const providerConfig = { ...config, model, provider };
+  
+  if (provider === 'openrouter') {
+    await streamOpenAICompatible({
+      url: 'https://openrouter.ai/api/v1/chat/completions',
+      apiKey,
+      extraHeaders: {
+        'HTTP-Referer': process.env.APP_URL || 'http://localhost:3000',
+        'X-Title': 'ARSEAR Companion Robot',
+      },
+      config: { ...config, model },
+      systemPrompt,
+      messages,
+      callbacks,
+      signal,
+    });
+    return;
+  }
+  
+  if (provider === 'nvidia') {
+    const nvidiaBaseUrls = [
+      process.env.NVIDIA_API_BASE_URL,
+      'https://integrate.api.nvidia.com/v1',
+      'https://api.nvidia.com/v1',
+    ].filter(Boolean) as string[];
+    
+    let lastError: Error | null = null;
+    for (const baseUrl of nvidiaBaseUrls) {
+      try {
+        await streamOpenAICompatible({
+          url: `${baseUrl}/chat/completions`,
+          apiKey,
+          config: { ...config, model },
+          systemPrompt,
+          messages,
+          callbacks,
+          signal,
+        });
+        return;
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        if (!/404/.test(lastError.message)) throw lastError;
+      }
+    }
+    throw lastError ?? new Error('All NVIDIA endpoints failed');
+  }
+  
+  if (provider === 'gemini') {
+    const { GoogleGenAI } = await import('@google/genai');
+    const ai = new GoogleGenAI({ apiKey });
+    const contents = messages.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+    
+    const responseStream = await ai.models.generateContentStream({
+      model,
+      contents,
+      config: {
+        systemInstruction: systemPrompt,
+        temperature: config.temperature,
+        maxOutputTokens: config.maxTokens,
+      },
+    });
+    
+    let fullText = '';
+    for await (const chunk of responseStream) {
+      if (signal?.aborted) break;
+      const partsText =
+        chunk.candidates?.[0]?.content?.parts
+          ?.map((p) => (typeof p.text === 'string' ? p.text : ''))
+          .join('') ?? '';
+      const text = chunk.text || partsText;
+      if (text) {
+        fullText += text;
+        callbacks.onToken(text);
+      }
+    }
+    if (!fullText && !signal?.aborted) {
+      const fallbackRes = await ai.models.generateContent({
+        model,
+        contents,
+        config: { systemInstruction: systemPrompt, temperature: config.temperature, maxOutputTokens: config.maxTokens },
+      });
+      const fallbackText = fallbackRes.text ?? '';
+      if (fallbackText) {
+        fullText = fallbackText;
+        callbacks.onToken(fallbackText);
+      }
+    }
+    if (!fullText) throw new Error(`Model ${model} returned empty response`);
+    callbacks.onDone(fullText);
+    return;
+  }
+  
+  throw new Error(`Unsupported provider: ${provider}`);
+}
+
+// Determine if an error is a rate limit / quota error
+function isRateLimitError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /429|503|UNAVAILABLE|high demand|RESOURCE_EXHAUSTED|rate.?limit|quota.?exceeded/i.test(msg);
+}
+
 export async function streamAIResponse(params: {
   provider: AIProviderId;
   providerConfig?: Partial<AIProviderConfig>;
@@ -226,64 +401,60 @@ export async function streamAIResponse(params: {
   const { apiKey } = getEffectiveAIKey(provider);
 
   if (!apiKey) {
-    throw new Error(
-      `Missing API key for ${provider.toUpperCase()}. Configure it in AI Brain Settings or environment secrets.`
-    );
+    throw new Error(`Missing API key for ${provider.toUpperCase()}. Configure in AI Brain Settings.`);
   }
 
-  if (provider === 'openrouter') {
-    await streamOpenAICompatible({
-      url: 'https://openrouter.ai/api/v1/chat/completions',
-      apiKey,
-      extraHeaders: {
-        'HTTP-Referer': process.env.APP_URL || 'http://localhost:3000',
-        'X-Title': 'ARSEAR Companion Robot',
-      },
-      config,
-      systemPrompt,
-      messages,
-      callbacks,
-      signal,
-    });
-    return;
-  }
-
-  if (provider === 'nvidia') {
-    // NVIDIA NIM API endpoint - try multiple possible endpoints
-    const nvidiaBaseUrls = [
-      process.env.NVIDIA_API_BASE_URL,
-      'https://integrate.api.nvidia.com/v1',
-      'https://api.nvidia.com/v1',
-    ].filter(Boolean) as string[];
-
-    let lastError: Error | null = null;
-    for (const baseUrl of nvidiaBaseUrls) {
-      try {
-        await streamOpenAICompatible({
-          url: `${baseUrl}/chat/completions`,
-          apiKey,
-          config,
-          systemPrompt,
-          messages,
-          callbacks,
-          signal,
-        });
-        return; // Success
-      } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err));
-        console.error(`[NVIDIA] Endpoint ${baseUrl} failed:`, lastError.message);
-        // If it's a 404, try the next endpoint
-        if (!/404/.test(lastError.message)) {
-          throw lastError; // Non-404 error, don't retry
-        }
-        // Continue to next endpoint for 404
-      }
+  // Build the fallback chain: start with requested provider/model, then fallbacks
+  const requestedModel = config.model || defaultCfg.model;
+  const primaryEntry = FALLBACK_CHAIN.find(e => e.provider === provider && e.model === requestedModel);
+  const fallbackEntries = FALLBACK_CHAIN.filter(e => !(e.provider === provider && e.model === requestedModel));
+  
+  const attemptOrder = primaryEntry ? [primaryEntry, ...fallbackEntries] : fallbackEntries;
+  
+  let lastError: Error | null = null;
+  
+  for (const entry of attemptOrder) {
+    if (signal?.aborted) break;
+    if (!isProviderHealthy(entry.provider)) {
+      console.log(`[FALLBACK] Skipping ${entry.label} (provider unhealthy)`);
+      continue;
     }
-    // All endpoints failed
-    throw lastError ?? new Error('All NVIDIA API endpoints returned 404');
+    
+    const hasKey = getEffectiveAIKey(entry.provider).apiKey;
+    if (!hasKey) {
+      console.log(`[FALLBACK] Skipping ${entry.label} (no API key)`);
+      continue;
+    }
+    
+    console.log(`[FALLBACK] Trying ${entry.label}...`);
+    
+    try {
+      await tryProvider(entry.provider, entry.model, config, systemPrompt, messages, callbacks, signal);
+      recordSuccess(entry.provider);
+      console.log(`[FALLBACK] Success with ${entry.label}`);
+      return;
+    } catch (err) {
+      const isRateLimit = isRateLimitError(err);
+      recordFailure(entry.provider, isRateLimit);
+      lastError = err instanceof Error ? err : new Error(String(err));
+      console.warn(`[FALLBACK] ${entry.label} failed: ${lastError.message}`);
+      
+      if (!isRateLimitError(err)) {
+        // Non-rate-limit error: if it's the primary requested provider, fail fast
+        if (entry === primaryEntry) throw err;
+        // Otherwise continue to next fallback
+        continue;
+      }
+      
+      // Rate limit: wait before trying next provider
+      const delay = 1000 + Math.random() * 1000;
+      console.log(`[FALLBACK] Rate limited, waiting ${delay}ms before next provider...`);
+      await new Promise(r => setTimeout(r, delay));
+    }
   }
-
-  if (provider === 'gemini') {
+  
+  throw lastError ?? new Error('All AI providers exhausted (rate limited, no keys, or unhealthy).');
+}
     const ai = new GoogleGenAI({ apiKey });
     const contents = messages.map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
