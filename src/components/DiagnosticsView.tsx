@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { motion } from 'motion/react';
-import { RefreshCw, Volume2, Mic, Trash2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { RefreshCw, Volume2, Mic, Trash2, CheckCircle2, AlertCircle, MicOff, Play } from 'lucide-react';
 import {
   inspectAudioHardware,
   isWebSpeechRecognitionSupported,
   requestExternalMicStream,
   type AudioDeviceSummary,
 } from '../services/sttService.ts';
+import { SpeechRecognitionController } from '../services/sttService.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import type {
   AIProviderConfig,
@@ -53,6 +54,9 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
   });
   const [diagMessage, setDiagMessage] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [sttTesting, setSttTesting] = useState(false);
+  const [sttResult, setSttResult] = useState<{ text: string; isFinal: boolean } | null>(null);
+  const sttControllerRef = useRef<SpeechRecognitionController | null>(null);
 
   const sttSupported = isWebSpeechRecognitionSupported();
   const activeAi = aiProviders.find((p) => p.provider === settings.activeAiProvider);
@@ -82,6 +86,50 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
         err instanceof Error ? err.message : 'Microphone permission denied.'
       );
     }
+  };
+
+  const handleSttTest = () => {
+    if (!sttSupported) {
+      setDiagMessage('Web Speech API not supported in this browser.');
+      return;
+    }
+    if (sttTesting) {
+      // Stop test
+      sttControllerRef.current?.stop();
+      setSttTesting(false);
+      setSttResult(null);
+      return;
+    }
+
+    // Start test
+    setSttTesting(true);
+    setSttResult(null);
+    setDiagMessage('STT test started — speak now...');
+
+    const controller = new SpeechRecognitionController({
+      onInterim: (text) => {
+        setSttResult({ text, isFinal: false });
+      },
+      onFinal: (text) => {
+        setSttResult({ text, isFinal: true });
+        setDiagMessage(`STT final: "${text}"`);
+        setSttTesting(false);
+      },
+      onListeningChange: (listening) => {
+        if (!listening && sttTesting) {
+          setSttTesting(false);
+        }
+      },
+      onError: (code, msg) => {
+        setDiagMessage(`STT error (${code}): ${msg}`);
+        setSttTesting(false);
+      },
+    });
+
+    sttControllerRef.current = controller;
+    controller.start(false).catch(() => {
+      setSttTesting(false);
+    });
   };
 
   const statusItems = [
@@ -208,6 +256,29 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
 
           <motion.button
             type="button"
+            onClick={handleSttTest}
+            disabled={!sttSupported}
+            className={`pressable inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-4 py-2 text-xs font-medium whitespace-nowrap shrink-0 ${
+              sttTesting ? 'bg-amber-500 text-white' : 'bg-emerald-500 text-white'
+            }`}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+          >
+            {sttTesting ? (
+              <>
+                <MicOff className="h-4 w-4" aria-hidden="true" />
+                <span>Stop STT Test</span>
+              </>
+            ) : (
+              <>
+                <Play className="h-4 w-4" aria-hidden="true" />
+                <span>Live STT Test</span>
+              </>
+            )}
+          </motion.button>
+
+          <motion.button
+            type="button"
             onClick={() => void onRunSpeakerTone()}
             className="pressable glass-surface inline-flex min-h-[44px] items-center gap-2 rounded-2xl px-4 py-2 text-xs font-medium text-slate-100 hover:bg-white/10 whitespace-nowrap shrink-0"
             whileHover={{ scale: 1.02 }}
@@ -252,6 +323,22 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
           >
             {diagMessage}
           </motion.p>
+        )}
+
+        {sttResult && (
+          <motion.div
+            className="mt-3 p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/30"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            <div className="flex items-center gap-2 text-xs mb-1">
+              <span className={`w-2 h-2 rounded-full ${sttResult.isFinal ? 'bg-emerald-300' : 'bg-amber-300 animate-pulse'}`} />
+              <span className="font-medium text-emerald-200">
+                {sttResult.isFinal ? 'Final' : 'Interim'}
+              </span>
+            </div>
+            <p className="text-xs text-emerald-100 font-mono whitespace-pre-wrap">{sttResult.text}</p>
+          </motion.div>
         )}
       </motion.section>
 
