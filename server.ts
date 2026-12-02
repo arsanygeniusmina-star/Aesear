@@ -80,7 +80,7 @@ async function startServer() {
   ): Promise<boolean> => {
     const uid = await verifyFirebaseIdToken(req.headers.authorization);
     if (!uid) {
-      res.status(401).json({ error: 'Sign-in required.', code: 'AUTH_REQUIRED' });
+      res.status(401).json({ error: 'An active ARSEAR guest session is required.', code: 'AUTH_REQUIRED' });
       return false;
     }
     return true;
