@@ -252,39 +252,47 @@ export class GroqWhisperController {
   }
 
   private startSilenceDetection(sessionId: number, stream: MediaStream): void {
+    let analyser: AnalyserNode | null = null;
+
     try {
       const AudioContextCtor =
         window.AudioContext ||
         (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioContextCtor) return;
-      this.audioContext = new AudioContextCtor();
-      const source = this.audioContext.createMediaStreamSource(stream);
-      const analyser = this.audioContext.createAnalyser();
-      analyser.fftSize = 1024;
-      source.connect(analyser);
-      this.analyser = analyser;
-      if (this.audioContext.state === 'suspended') void this.audioContext.resume();
+      if (AudioContextCtor) {
+        this.audioContext = new AudioContextCtor();
+        const source = this.audioContext.createMediaStreamSource(stream);
+        analyser = this.audioContext.createAnalyser();
+        analyser.fftSize = 1024;
+        source.connect(analyser);
+        this.analyser = analyser;
+        if (this.audioContext.state === 'suspended') {
+          void this.audioContext.resume().catch(() => undefined);
+        }
+      }
     } catch {
-      return;
+      // The independent watchdog below still enforces a recording time limit.
+      analyser = null;
+      this.analyser = null;
     }
 
-    const samples = new Uint8Array(this.analyser.fftSize);
+    const samples = analyser ? new Uint8Array(analyser.fftSize) : null;
     this.meterTimer = window.setInterval(() => {
       if (!this.recorder || sessionId !== this.session) return;
       const now = performance.now();
       const elapsed = now - this.recordingStartedAt;
-      this.analyser?.getByteTimeDomainData(samples);
 
-      let sumSquares = 0;
-      for (let index = 0; index < samples.length; index += 1) {
-        const centered = (samples[index] - 128) / 128;
-        sumSquares += centered * centered;
-      }
-      const rms = Math.sqrt(sumSquares / samples.length);
-
-      if (rms > 0.018) {
-        this.detectedSpeech = true;
-        this.lastSpeechAt = now;
+      if (analyser && samples) {
+        analyser.getByteTimeDomainData(samples);
+        let sumSquares = 0;
+        for (let index = 0; index < samples.length; index += 1) {
+          const centered = (samples[index] - 128) / 128;
+          sumSquares += centered * centered;
+        }
+        const rms = Math.sqrt(sumSquares / samples.length);
+        if (rms > 0.012) {
+          this.detectedSpeech = true;
+          this.lastSpeechAt = now;
+        }
       }
 
       if (this.detectedSpeech && now - this.lastSpeechAt > 1350) {
@@ -292,6 +300,7 @@ export class GroqWhisperController {
       } else if (!this.detectedSpeech && elapsed > 10000) {
         this.stopCurrentRecording(true);
       } else if (elapsed > 25000) {
+        // Hard stop even when Web Audio analysis is unavailable.
         this.stopCurrentRecording(false);
       }
     }, 120);
