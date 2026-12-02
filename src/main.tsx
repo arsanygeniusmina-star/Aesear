@@ -3,7 +3,7 @@ import App from './App.tsx';
 import { FirebaseErrorBoundary } from './firebase/errors.tsx';
 import './index.css';
 
-if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((registrations) => {
     for (const registration of registrations) {
       void registration.unregister();

@@ -146,6 +146,7 @@ export interface STTCallbacks {
 
 export class SpeechRecognitionController {
   private recognition: SpeechRecognitionLike | null = null;
+  private activeStream: MediaStream | null = null;
   private suspended = false;
   private keepAlive = false;
   private lang = 'en-US';

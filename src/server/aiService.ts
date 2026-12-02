@@ -64,6 +64,7 @@ export const PROVIDER_MODELS: Record<AIProviderId, ModelCatalogItem[]> = {
     { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Low Latency)', contextWindow: '1M' },
     { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', contextWindow: '1M' },
   ],
+  groq: [],
 };
 
 export interface ChatTurnMessage {

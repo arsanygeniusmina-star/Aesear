@@ -60,6 +60,7 @@ const DEFAULT_MODEL_BY_PROVIDER: Record<AIProviderId, string> = {
   openrouter: 'openai/gpt-4o-mini',
   nvidia: 'meta/llama-3.3-70b-instruct',
   gemini: 'gemini-3.1-flash-lite',
+  groq: 'whisper-large-v3-turbo',
 };
 
 export function buildDefaultSettings(defaultAiProvider: AIProviderId): AppSettings {

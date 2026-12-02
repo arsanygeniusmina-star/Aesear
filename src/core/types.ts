@@ -66,7 +66,7 @@ export interface MessageRecord {
   createdAt: string;
 }
 
-export type AIProviderId = 'openrouter' | 'nvidia' | 'gemini';
+export type AIProviderId = 'openrouter' | 'nvidia' | 'gemini' | 'groq';
 
 export interface AIProviderConfig {
   provider: AIProviderId;

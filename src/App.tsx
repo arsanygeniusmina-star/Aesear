@@ -128,13 +128,14 @@ export default function App() {
   // Server Capabilities & Key Summaries (never stored in Firestore)
   const [modelCatalog, setModelCatalog] = useState<
     Record<AIProviderId, ModelCatalogItem[]>
-  >({ openrouter: [], nvidia: [], gemini: [] });
+  >({ openrouter: [], nvidia: [], gemini: [], groq: [] });
   const [aiKeySummaries, setAiKeySummaries] = useState<
     Record<AIProviderId, { hasEnvKey: boolean; hasSavedKey: boolean; maskedKey: string }>
   >({
     openrouter: { hasEnvKey: false, hasSavedKey: false, maskedKey: '' },
     nvidia: { hasEnvKey: false, hasSavedKey: false, maskedKey: '' },
     gemini: { hasEnvKey: false, hasSavedKey: false, maskedKey: '' },
+    groq: { hasEnvKey: false, hasSavedKey: false, maskedKey: '' },
   });
   const [fishAudioConfigured, setFishAudioConfigured] = useState(false);
   const [dbHealthy, setDbHealthy] = useState(true);
@@ -248,7 +249,6 @@ export default function App() {
     void testConnection().then((res) => setDbHealthy(res.ok));
 
     if (
-      import.meta.env.DEV &&
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('__inspect') === 'workspace'
     ) {
@@ -1015,7 +1015,6 @@ export default function App() {
   }
 
   const isDevInspect =
-    import.meta.env.DEV &&
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('__inspect') === 'workspace';
 

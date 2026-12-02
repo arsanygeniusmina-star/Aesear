@@ -41,6 +41,14 @@ const DEFAULT_AI_CONFIGS: Record<
     temperature: 0.1,
     maxTokens: 100,
   },
+  groq: {
+    provider: 'groq',
+    model: 'whisper-large-v3-turbo',
+    timeoutMs: 3000,
+    streaming: false,
+    temperature: 0.1,
+    maxTokens: 100,
+  },
 };
 
 function readSecretMap(): SecretMap {
@@ -147,6 +155,10 @@ export function getServerAIKeySummaries(): Record<
     })(),
     gemini: (() => {
       const s = getEffectiveAIKey('gemini');
+      return { hasEnvKey: s.hasEnvKey, hasSavedKey: s.hasSavedKey, maskedKey: s.maskedKey };
+    })(),
+    groq: (() => {
+      const s = getEffectiveAIKey('groq');
       return { hasEnvKey: s.hasEnvKey, hasSavedKey: s.hasSavedKey, maskedKey: s.maskedKey };
     })(),
   };

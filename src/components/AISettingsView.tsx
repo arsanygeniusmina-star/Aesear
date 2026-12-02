@@ -42,6 +42,11 @@ const PROVIDER_META: Record<AIProviderId, { name: string; short: string; endpoin
     short: 'Gemini',
     endpoint: '@google/genai server SDK',
   },
+  groq: {
+    name: 'Groq Whisper',
+    short: 'Groq STT',
+    endpoint: 'api.groq.com/openai/v1/audio/transcriptions',
+  },
 };
 
 export const AISettingsView: React.FC<AISettingsViewProps> = ({
