@@ -20,7 +20,7 @@ const DEFAULT_AI_CONFIGS: Record<
   openrouter: {
     provider: 'openrouter',
     model: 'baidu/ernie-5.5-flash-preview:free',
-    timeoutMs: 4000,
+    timeoutMs: 3000,
     streaming: true,
     temperature: 0.1,
     maxTokens: 100,
@@ -28,7 +28,7 @@ const DEFAULT_AI_CONFIGS: Record<
   nvidia: {
     provider: 'nvidia',
     model: 'microsoft/phi-3.5-mini-instruct',
-    timeoutMs: 4000,
+    timeoutMs: 3000,
     streaming: true,
     temperature: 0.1,
     maxTokens: 100,
@@ -36,7 +36,7 @@ const DEFAULT_AI_CONFIGS: Record<
   gemini: {
     provider: 'gemini',
     model: 'gemini-3.1-flash-lite',
-    timeoutMs: 4000,
+    timeoutMs: 3000,
     streaming: true,
     temperature: 0.1,
     maxTokens: 100,

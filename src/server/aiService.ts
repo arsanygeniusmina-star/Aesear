@@ -435,8 +435,8 @@ export async function streamAIResponse(params: {
       if (isLastEntry) break;
       
       // Wait before trying next provider (shorter for non-rate-limit errors)
-      const delay = isRateLimit ? 300 : 100;
-      console.log(`[FALLBACK] ${isRateLimit ? 'Rate limited' : 'Error'}, waiting ${delay}ms before next model...`);
+      const delay = 0;
+      console.log(`[FALLBACK] ${isRateLimit ? 'Rate limited' : 'Error'}, immediate next model...`);
       await new Promise(r => setTimeout(r, delay));
     }
   }
