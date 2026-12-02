@@ -211,36 +211,8 @@ async function streamOpenAICompatible(params: {
 
 // Fallback chain: All free OpenRouter models + Gemini direct (prioritized by speed/reliability)
 const FALLBACK_CHAIN: Array<{ provider: AIProviderId; model: string; label: string }> = [
-  // Tier 1: Fastest free models (try first)
   { provider: 'openrouter', model: 'baidu/ernie-5.5-flash-preview:free', label: 'ERNIE 5.5 Flash Free' },
   { provider: 'openrouter', model: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma 4 26B Free' },
-  { provider: 'openrouter', model: 'meta-llama/llama-3.2-3b-instruct:free', label: 'Llama 3.2 3B Free' },
-  { provider: 'openrouter', model: 'meta-llama/llama-3.2-1b-instruct:free', label: 'Llama 3.2 1B Free' },
-  { provider: 'openrouter', model: 'microsoft/phi-3.5-mini-instruct:free', label: 'Phi-3.5 Mini Free' },
-  { provider: 'openrouter', model: 'google/gemma-2-9b-it:free', label: 'Gemma 2 9B Free' },
-  { provider: 'openrouter', model: 'google/gemma-2-2b-it:free', label: 'Gemma 2 2B Free' },
-  { provider: 'openrouter', model: 'qwen/qwen2.5-7b-instruct:free', label: 'Qwen 2.5 7B Free' },
-  { provider: 'openrouter', model: 'qwen/qwen2.5-3b-instruct:free', label: 'Qwen 2.5 3B Free' },
-  { provider: 'openrouter', model: 'mistralai/mistral-7b-instruct:free', label: 'Mistral 7B Free' },
-  { provider: 'openrouter', model: 'microsoft/phi-3-mini-128k-instruct:free', label: 'Phi-3 Mini 128k Free' },
-  { provider: 'openrouter', model: 'huggingfaceh4/zephyr-7b-beta:free', label: 'Zephyr 7B Free' },
-  { provider: 'openrouter', model: 'nousresearch/nous-hermes-2-mistral-7b-dpo:free', label: 'Nous Hermes 2 Free' },
-  { provider: 'openrouter', model: 'openchat/openchat-7b:free', label: 'OpenChat 7B Free' },
-  { provider: 'openrouter', model: 'baidu/ernie-5.5-flash-preview:free', label: 'ERNIE 5.5 Flash Free (alt)' },
-  
-  // Tier 2: NVIDIA NIM (fast, reliable)
-  { provider: 'nvidia', model: 'meta/llama-3.3-70b-instruct', label: 'NVIDIA NIM Llama 3.3 70B' },
-  { provider: 'nvidia', model: 'nvidia/llama-3.1-nemotron-70b-instruct', label: 'NVIDIA NIM Nemotron 70B' },
-  { provider: 'nvidia', model: 'microsoft/phi-3.5-mini-instruct', label: 'Phi-3.5 Mini NIM' },
-  { provider: 'nvidia', model: 'mistralai/mistral-large-2-instruct', label: 'Mistral Large 2 NIM' },
-  { provider: 'nvidia', model: 'mistralai/mistral-small-24b-instruct', label: 'Mistral Small 24B NIM' },
-  
-  // Tier 3: Paid but reliable
-  { provider: 'openrouter', model: 'openai/gpt-4o-mini', label: 'GPT-4o Mini' },
-  { provider: 'openrouter', model: 'anthropic/claude-3.5-haiku', label: 'Claude 3.5 Haiku' },
-  { provider: 'openrouter', model: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-  
-  // Tier 4: Direct providers
   { provider: 'gemini', model: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite' },
 ];
 
