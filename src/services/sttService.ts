@@ -152,7 +152,6 @@ export class SpeechRecognitionController {
   private callbacks: STTCallbacks;
   private silenceTimer: number | null = null;
   private pendingTranscript = '';
-  private activeStream: MediaStream | null = null;
 
   constructor(callbacks: STTCallbacks) {
     this.callbacks = callbacks;
@@ -186,18 +185,10 @@ export class SpeechRecognitionController {
       return false;
     }
 
-    // Request mic permission with echo cancellation & noise suppression first
-    try {
-      if (!this.activeStream) {
-        this.activeStream = await requestExternalMicStream();
-      }
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Microphone permission was denied.';
-      this.callbacks.onError('MIC_PERMISSION_DENIED', msg);
-      return false;
-    }
-
+    // Android Chrome can lose the transient user activation while a microphone
+    // permission promise is pending. Web Speech also manages its own mic capture,
+    // so opening a second getUserMedia stream here can interfere with recognition.
+    // Call SpeechRecognition.start() directly from the user's tap instead.
     this.keepAlive = continuousHandsFree;
     this.suspended = false;
     
@@ -378,12 +369,6 @@ export class SpeechRecognitionController {
         // ignore
       }
       this.recognition = null;
-    }
-    if (this.activeStream) {
-      for (const track of this.activeStream.getTracks()) {
-        track.stop();
-      }
-      this.activeStream = null;
     }
     this.callbacks.onListeningChange(false);
   }
