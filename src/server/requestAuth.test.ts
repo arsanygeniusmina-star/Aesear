@@ -18,7 +18,7 @@ test('protected request helper returns 401 without a valid token', async () => {
     },
     setHeader() {},
   };
-  const uid = await requireVerifiedUser(undefined, response, { scope: 'auth-test', maxRequests: 1 });
+  const uid = await requireAuthenticatedUser(undefined, response, { scope: 'auth-test', maxRequests: 1 });
   assert.equal(uid, null);
   assert.equal(statusCode, 401);
   assert.deepEqual(body, { error: 'An active ARSEAR guest session is required.', code: 'AUTH_REQUIRED' });
