@@ -11,7 +11,7 @@ export const PROVIDER_MODELS: Record<AIProviderId, ModelCatalogItem[]> = {
   nvidia: [
     {
       id: 'nvidia/nemotron-3.5-lightning-30b-a3b',
-      label: 'Nemotron 3.5 Lightning 30B A3B · reasoning and function calling',
+      label: 'Nemotron 3.5 Lightning 30B A3B · reasoning and agentic workflows',
       contextWindow: '1M',
     },
   ],
@@ -89,8 +89,8 @@ async function requestNvidiaNim(params: {
             ...messages,
           ],
           temperature: config.temperature,
-          top_p: 0.95,
           max_tokens: config.maxTokens,
+          reasoning_budget: Math.min(512, Math.max(0, Math.floor(config.maxTokens / 4))),
           stream: config.streaming,
         }),
         signal: controller.signal,
@@ -101,12 +101,61 @@ async function requestNvidiaNim(params: {
       throw new Error('Could not reach NVIDIA NIM: ' + message);
     }
 
+    // NVIDIA NIM can acknowledge a queued inference with HTTP 202.
+    // Its documented status endpoint returns the completed Chat Completions
+    // response when the request is ready.
+    let receivedPendingResult = false;
+    if (response.status === 202) {
+      const pending = await response.json().catch(() => ({})) as { requestId?: string };
+      const requestId = typeof pending.requestId === 'string' ? pending.requestId.trim() : '';
+      if (!requestId || requestId.length > 64) {
+        throw new Error('NVIDIA NIM returned HTTP 202 without a valid requestId.');
+      }
+
+      const baseUrl = getNvidiaEndpoint().replace(/\\/chat\\/completions$/, '');
+      let pollDelayMs = 500;
+      let completed = false;
+
+      for (let poll = 0; poll < 30; poll += 1) {
+        if (controller.signal.aborted) {
+          throw new Error('NVIDIA NIM request was cancelled or timed out while queued.');
+        }
+        await new Promise((resolve) => setTimeout(resolve, pollDelayMs));
+        const pollResponse = await fetch(
+          baseUrl + '/status/' + encodeURIComponent(requestId),
+          {
+            method: 'GET',
+            headers: {
+              Authorization: 'Bearer ' + apiKey,
+              Accept: 'application/json',
+            },
+            signal: controller.signal,
+          },
+        );
+
+        if (pollResponse.status === 202) {
+          response = pollResponse;
+          pollDelayMs = Math.min(1500, pollDelayMs + 200);
+          continue;
+        }
+
+        response = pollResponse;
+        completed = true;
+        receivedPendingResult = true;
+        break;
+      }
+
+      if (!completed) {
+        throw new Error('NVIDIA NIM remained queued beyond the polling limit.');
+      }
+    }
+
     if (!response.ok) {
       const body = await response.text().catch(() => '');
       throw new Error('NVIDIA NIM HTTP ' + response.status + ': ' + extractErrorMessage(body));
     }
 
-    if (!config.streaming || !response.body) {
+    if (receivedPendingResult || !config.streaming || !response.body) {
       const json = await response.json() as {
         choices?: Array<{ message?: { content?: string | null } }>;
         usage?: { total_tokens?: number };
