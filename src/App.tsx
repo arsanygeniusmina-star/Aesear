@@ -1004,10 +1004,6 @@ export default function App() {
     );
   }
 
-  const isDevInspect =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('__inspect') === 'workspace';
-
   if (!workspaceReady || !settings) {
     return (
       <div className="relative flex min-h-screen items-center justify-center bg-[#070B12] text-sm text-slate-300">
