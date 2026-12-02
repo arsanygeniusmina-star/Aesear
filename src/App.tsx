@@ -450,7 +450,6 @@ export default function App() {
           speed: currentSettings.speechSpeed,
           volume: currentSettings.masterVolume,
           cardboardEqEnabled: currentSettings.cardboardEqEnabled,
-          ttsFallbackEnabled: currentSettings.ttsFallbackEnabled,
           onStart: (usedEngine, firstAudioAt) => {
             setLastTtsEngine(usedEngine);
             if (timingBase) {
