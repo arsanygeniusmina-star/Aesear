@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
@@ -8,8 +8,6 @@ import {
   Check,
   Database,
   LayoutGrid,
-  LogIn,
-  LogOut,
   Mic,
   Sliders,
 } from 'lucide-react';
@@ -29,7 +27,7 @@ import {
 import { audioPlayer } from './services/audioPlayerService.ts';
 import { getFirebaseAuthHeaders } from './services/requestAuth.ts';
 import { DEFAULT_VOICE_PROFILES } from './core/commands.ts';
-import { auth, googleProvider, testConnection } from './firebase/config.ts';
+import { auth, testConnection } from './firebase/config.ts';
 import {
   addUserErrorLog,
   addUserMessage,
@@ -110,8 +108,6 @@ export default function App() {
   // Firebase Auth & Seeding State
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -292,32 +288,48 @@ export default function App() {
       return;
     }
 
-    const unsub = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-      if (!nextUser) {
-        setWorkspaceReady(false);
-        setSettings(null);
-        setConversations([]);
-        setActiveConversationId('');
-        setMessages([]);
-        setMemories([]);
-        setErrorLogs([]);
+    let cancelled = false;
+    let startingGuestSession = false;
+
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      if (cancelled) return;
+      if (nextUser) {
+        setUser(nextUser);
+        setAuthReady(true);
+        return;
+      }
+      if (startingGuestSession) return;
+
+      startingGuestSession = true;
+      try {
+        // Existing sessions remain active. New visitors receive a private,
+        // device-scoped anonymous Firebase identity without a sign-in screen.
+        const credential = await signInAnonymously(auth);
+        if (!cancelled) setUser(credential.user);
+      } catch (err) {
+        if (!cancelled) {
+          const detail = err instanceof Error ? err.message : 'Unknown Firebase error.';
+          setLoadError(
+            'ARSEAR could not start guest mode. Enable Anonymous sign-in in Firebase Authentication, then reload. ' +
+            detail
+          );
+          setSettings(buildDefaultSettings('nvidia'));
+          setWorkspaceReady(true);
+        }
+      } finally {
+        if (!cancelled) setAuthReady(true);
       }
     });
 
-    return () => unsub();
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, [refreshServerStatus]);
 
   // Seed user & subscribe to Firestore ONLY after authenticated user is confirmed
   useEffect(() => {
     if (!authReady || !user) return;
-    if (!user.emailVerified) {
-      setLoadError('Your Google account email must be verified to access ARSEAR.');
-      setWorkspaceReady(true);
-      return;
-    }
-
     let cancelled = false;
     let unsubWorkspace: (() => void) | null = null;
 
@@ -387,7 +399,7 @@ export default function App() {
 
   // Subscribe to messages for the active conversation
   useEffect(() => {
-    if (!user || !user.emailVerified || !activeConversationId) {
+    if (!user || !activeConversationId) {
       setMessages([]);
       return;
     }
@@ -399,28 +411,6 @@ export default function App() {
     );
     return () => unsub();
   }, [user, activeConversationId]);
-
-  const handleGoogleSignIn = async () => {
-    setAuthBusy(true);
-    setAuthError(null);
-    try {
-      await audioPlayer.unlockAudio();
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
-      setAuthError(msg);
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const handleSignOut = async () => {
-    sttRef.current?.stop();
-    audioPlayer.stop();
-    setHandsFreeActive(false);
-    setLoopState('idle');
-    await signOut(auth);
-  };
 
   const speakResponse = useCallback(
     async (
@@ -1018,65 +1008,6 @@ export default function App() {
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('__inspect') === 'workspace';
 
-  if (!user && !isDevInspect) {
-    return (
-      <div className="relative flex min-h-screen flex-col bg-[#070B12] text-slate-100">
-        {ambientBackdrop}
-
-        <header className="glass-dock sticky top-0 z-30 border-b">
-          <div className="mx-auto flex h-13 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6">
-            <span className="font-display text-lg font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0">
-              ARSEAR
-            </span>
-            <PWAInstallButton />
-          </div>
-        </header>
-
-        <main className="relative z-10 flex flex-1 items-center justify-center p-5 sm:p-6">
-          <motion.section
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="glass-panel w-full max-w-md rounded-3xl p-6 sm:p-8"
-          >
-            <p className="font-mono text-xs tracking-wide text-cyan-300">
-              Firebase Cloud Firestore Sync
-            </p>
-            <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-slate-50">
-              Connect Your ARSEAR Companion
-            </h1>
-            <p className="mt-3 text-xs leading-relaxed text-slate-300">
-              Sign in with Google to unlock ARSEAR&apos;s persistent voice memory, conversation transcripts, four curated Fish Audio speaking voices, and Friend / Scientist personalities.
-            </p>
-
-            <div className="mt-5 space-y-2 border-y border-white/10 py-4 text-xs text-slate-300">
-              <p>· Built by Arsany · Cardboard body &amp; Android smartphone brain</p>
-              <p>· Real-time Cloud Firestore persistence &amp; Google Auth</p>
-              <p>· Private AI &amp; Fish Audio keys stay strictly on the server</p>
-            </div>
-
-            {authError && (
-              <p role="alert" className="mt-4 rounded-2xl border border-rose-400/40 bg-rose-500/15 p-3 text-xs text-rose-100">
-                {authError}
-              </p>
-            )}
-
-            <button
-              type="button"
-              onClick={() => void handleGoogleSignIn()}
-              disabled={authBusy}
-              className="pressable mt-5 flex min-h-[50px] w-full items-center justify-center gap-2.5 rounded-2xl bg-cyan-400 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-cyan-300 disabled:opacity-50"
-            >
-              <LogIn className="h-4 w-4" aria-hidden="true" />
-              <span>{authBusy ? 'Signing in...' : 'Sign in with Google'}</span>
-            </button>
-          </motion.section>
-        </main>
-        <OfflineIndicator />
-      </div>
-    );
-  }
-
   if (!workspaceReady || !settings) {
     return (
       <div className="relative flex min-h-screen items-center justify-center bg-[#070B12] text-sm text-slate-300">
@@ -1102,13 +1033,6 @@ export default function App() {
               className="pressable min-h-[44px] rounded-2xl bg-cyan-400 px-5 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300"
             >
               Retry Sync
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              className="pressable glass-surface min-h-[44px] rounded-2xl px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/10"
-            >
-              Sign Out
             </button>
           </div>
         </div>
@@ -1178,15 +1102,7 @@ export default function App() {
 
           <div className="flex items-center justify-end gap-2 shrink-0">
             <PWAInstallButton />
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              title={`Signed in as ${user?.email || user?.displayName || 'Preview User'}`}
-              className="pressable glass-surface inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 hover:text-white whitespace-nowrap shrink-0"
-            >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Sign Out</span>
-            </button>
+            <span className="hidden sm:inline-flex items-center rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1.5 text-[10px] font-semibold tracking-[0.16em] text-cyan-200">GUEST MODE</span>
           </div>
         </div>
       </header>
