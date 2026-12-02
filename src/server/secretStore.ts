@@ -42,8 +42,9 @@ function readSecretMap(): SecretMap {
         typeof parsed.fish_audio_api_key === 'string' ? parsed.fish_audio_api_key : undefined,
     };
 
-    // Remove retired provider credentials from the local secret store.
-    if ('openrouter' in parsed || 'gemini' in parsed) writeSecretMap(clean);
+    // Keep only credentials used by the current three-service architecture.
+    const allowedKeys = new Set(['nvidia', 'groq', 'fish_audio_api_key']);
+    if (Object.keys(parsed).some((key) => !allowedKeys.has(key))) writeSecretMap(clean);
     return clean;
   } catch {
     return {};
