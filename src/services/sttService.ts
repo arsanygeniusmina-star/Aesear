@@ -146,7 +146,7 @@ export class GroqWhisperController {
       return false;
     }
 
-    this.stop();
+    this.stop(false);
     this.running = true;
     this.continuous = continuousHandsFree;
     this.suspended = false;
@@ -427,7 +427,7 @@ export class GroqWhisperController {
     });
   }
 
-  stop(): void {
+  stop(notify = true): void {
     this.running = false;
     this.continuous = false;
     this.suspended = true;
@@ -442,6 +442,6 @@ export class GroqWhisperController {
     } else {
       this.releaseCapture(this.recorder);
     }
-    this.callbacks.onListeningChange(false);
+    if (notify) this.callbacks.onListeningChange(false);
   }
 }
