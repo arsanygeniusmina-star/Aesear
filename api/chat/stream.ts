@@ -45,7 +45,7 @@ function getFallbackSettings(): AppSettings {
     masterVolume: 0.95,
     speechSpeed: 1.0,
     activeAiProvider: getDefaultPreferredProvider(),
-    fishAudioModel: 's2.1-pro',
+    fishAudioModel: 's2.1-pro-free',
   };
 }
 
