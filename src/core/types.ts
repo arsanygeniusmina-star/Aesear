@@ -4,7 +4,7 @@ export type VoiceProfileId =
   | 'american_female'
   | 'british_female';
 
-export type TTSProviderId = 'fish_audio' | 'browser_speech';
+export type TTSProviderId = 'fish_audio';
 
 export interface VoiceProfile {
   id: VoiceProfileId;
@@ -66,7 +66,8 @@ export interface MessageRecord {
   createdAt: string;
 }
 
-export type AIProviderId = 'openrouter' | 'nvidia' | 'gemini' | 'groq';
+/** NVIDIA NIM is the only supported text-generation provider. */
+export type AIProviderId = 'nvidia';
 
 export interface AIProviderConfig {
   provider: AIProviderId;
@@ -93,9 +94,10 @@ export interface AppSettings {
   cardboardEqEnabled: boolean;
   masterVolume: number;
   speechSpeed: number;
-  activeAiProvider: AIProviderId;
+  activeAiProvider: 'nvidia';
   fishAudioModel: string;
-  ttsFallbackEnabled: boolean;
+  /** Legacy Firestore field retained for safe migration; always false. */
+  ttsFallbackEnabled: false;
 }
 
 export interface PipelineMetrics {
