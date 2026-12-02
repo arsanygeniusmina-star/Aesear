@@ -157,7 +157,7 @@ class AudioPlayerEngine {
       return 'none';
     }
 
-    if (options.voiceProfile.provider !== 'fish_audio' || !options.voiceProfile.fishAudioReferenceId) {
+    if (!options.voiceProfile.fishAudioReferenceId) {
       options.onError?.('The selected voice has no Fish Audio reference ID.');
       options.onEnd?.();
       return 'none';
