@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { getFirebaseAuthHeaders } from '../services/requestAuth.ts';
 import { motion } from 'motion/react';
 import {
   Play,
@@ -108,7 +109,8 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
     setCatalogError(null);
     try {
       const res = await fetch(
-        `/api/tts/fish/voices?q=${encodeURIComponent(fishQuery)}&language=en`
+        `/api/tts/fish/voices?q=${encodeURIComponent(fishQuery)}&language=en`,
+        { headers: await getFirebaseAuthHeaders() }
       );
       const data = (await res.json()) as {
         voices?: FishVoiceResult[];
