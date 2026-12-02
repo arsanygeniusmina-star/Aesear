@@ -1,6 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { requireVerifiedUser } from '../../src/server/requestAuth.ts';
 
-export default function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const authenticatedUid = await requireVerifiedUser(req.headers.authorization, res, {
+    scope: 'hardware-hook',
+    maxRequests: 20,
+  });
+  if (!authenticatedUid) return;
   const { event, payload } = req.body as { event?: string; payload?: unknown };
   res.json({
     accepted: true,
