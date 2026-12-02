@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { hasGroqApiKey } from '../../src/server/secretStore.ts';
 import { transcribeWithGroq } from '../../src/server/groqService.ts';
-import { requireVerifiedUser } from '../../src/server/requestAuth.ts';
+import { requireAuthenticatedUser } from '../../src/server/requestAuth.ts';
 
 export const config = {
   api: { bodyParser: { sizeLimit: '4mb' } },
@@ -9,7 +9,7 @@ export const config = {
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authenticatedUid = await requireVerifiedUser(req.headers.authorization, res, {
+  const authenticatedUid = await requireAuthenticatedUser(req.headers.authorization, res, {
     scope: 'stt',
     maxRequests: 30,
   });
