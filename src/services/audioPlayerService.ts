@@ -1,5 +1,6 @@
 import type { VoiceProfile } from '../core/types.ts';
 import { sanitizeForSpeech } from '../core/speechSanitizer.ts';
+import { getFirebaseAuthHeaders } from './requestAuth.ts';
 
 export interface SpeakOptions {
   text: string;
@@ -166,7 +167,7 @@ class AudioPlayerEngine {
     try {
       const res = await fetch('/api/tts/synthesize', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
         body: JSON.stringify({
           text: cleanText,
           voiceId: options.voiceProfile.id,
