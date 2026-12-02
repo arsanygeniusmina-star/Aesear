@@ -264,15 +264,17 @@ export async function streamAIResponse(params: {
       parts: [{ text: m.content }],
     }));
 
+    // Use only the most reliable, fastest models
     const primaryModel = config.model || 'gemini-3.1-flash-lite';
     const candidateModels = Array.from(
-      new Set([primaryModel, 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen'])
+      new Set([primaryModel, 'gemini-3.1-flash-lite'])
     );
 
     let lastErr: unknown = null;
     for (const modelName of candidateModels) {
       if (signal?.aborted) break;
       try {
+        console.log(`[GEMINI] Trying model: ${modelName}`);
         const responseStream = await ai.models.generateContentStream({
           model: modelName,
           contents,
@@ -320,13 +322,17 @@ export async function streamAIResponse(params: {
       } catch (err) {
         lastErr = err;
         const msg = err instanceof Error ? err.message : String(err);
-        if (!/503|UNAVAILABLE|high demand|429/i.test(msg)) {
+        console.error(`[GEMINI] Model ${modelName} failed:`, msg);
+        // Retry on rate limits, 503, 429
+        if (!/503|UNAVAILABLE|high demand|429|RESOURCE_EXHAUSTED/i.test(msg)) {
           throw err;
         }
+        // Wait before retrying with next model (or same if only one)
+        await new Promise(r => setTimeout(r, 500));
       }
     }
 
-    throw lastErr instanceof Error ? lastErr : new Error('Gemini models temporarily unavailable.');
+    throw lastErr instanceof Error ? lastErr : new Error('Gemini models temporarily unavailable (rate limited or quota exceeded).');
   }
 
   throw new Error(`Unsupported AI provider: ${provider}`);
