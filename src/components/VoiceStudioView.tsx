@@ -285,32 +285,6 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.18, type: 'spring', stiffness: 400, damping: 35 }}
           >
-            <label className="glass-surface pressable flex min-h-[46px] cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs">
-              <span className="font-medium text-slate-200">
-                Cardboard Clarity EQ
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.cardboardEqEnabled}
-                onChange={(e) =>
-                  onUpdateSettings({ cardboardEqEnabled: e.target.checked })
-                }
-                className="h-4 w-4 accent-cyan-400"
-              />
-            </label>
-            <label className="glass-surface pressable flex min-h-[46px] cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs">
-              <span className="font-medium text-slate-200">
-                Browser Speech Fallback
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.ttsFallbackEnabled}
-                onChange={(e) =>
-                  onUpdateSettings({ ttsFallbackEnabled: e.target.checked })
-                }
-                className="h-4 w-4 accent-cyan-400"
-              />
-            </label>
           </motion.div>
         </div>
 
