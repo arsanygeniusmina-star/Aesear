@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireVerifiedUser } from '../../src/server/requestAuth.ts';
+import { requireAuthenticatedUser } from '../../src/server/requestAuth.ts';
 import { PROVIDER_MODELS } from '../../src/server/aiService.ts';
 import { hasFishAudioApiKey } from '../../src/server/ttsService.ts';
 import {
@@ -9,7 +9,7 @@ import {
 } from '../../src/server/secretStore.ts';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authenticatedUid = await requireVerifiedUser(req.headers.authorization, res, {
+  const authenticatedUid = await requireAuthenticatedUser(req.headers.authorization, res, {
     scope: 'status',
     maxRequests: 60,
   });
