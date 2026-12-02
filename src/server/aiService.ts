@@ -193,16 +193,37 @@ export async function streamAIResponse(params: {
   }
 
   if (provider === 'nvidia') {
-    await streamOpenAICompatible({
-      url: 'https://integrate.api.nvidia.com/v1/chat/completions',
-      apiKey,
-      config,
-      systemPrompt,
-      messages,
-      callbacks,
-      signal,
-    });
-    return;
+    // NVIDIA NIM API endpoint - try multiple possible endpoints
+    const nvidiaBaseUrls = [
+      process.env.NVIDIA_API_BASE_URL,
+      'https://integrate.api.nvidia.com/v1',
+      'https://api.nvidia.com/v1',
+    ].filter(Boolean) as string[];
+
+    let lastError: Error | null = null;
+    for (const baseUrl of nvidiaBaseUrls) {
+      try {
+        await streamOpenAICompatible({
+          url: `${baseUrl}/chat/completions`,
+          apiKey,
+          config,
+          systemPrompt,
+          messages,
+          callbacks,
+          signal,
+        });
+        return; // Success
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        // If it's a 404, try the next endpoint
+        if (!/404/.test(lastError.message)) {
+          throw lastError; // Non-404 error, don't retry
+        }
+        // Continue to next endpoint for 404
+      }
+    }
+    // All endpoints failed
+    throw lastError ?? new Error('All NVIDIA API endpoints returned 404');
   }
 
   if (provider === 'gemini') {
