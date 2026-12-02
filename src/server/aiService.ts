@@ -76,13 +76,23 @@ async function streamOpenAICompatible(params: {
     console.log(`[NVIDIA] Attempting request to: ${url}`);
     let response: Response;
     try {
+      // NVIDIA NIM requires specific headers
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'Accept': config.streaming ? 'text/event-stream' : 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+        'User-Agent': 'ARSEAR-Companion/1.0',
+        ...(extraHeaders ?? {}),
+      };
+      
+      console.log(`[NVIDIA] Request headers:`, Object.keys(headers).reduce((acc, k) => {
+        acc[k] = k === 'Authorization' ? 'Bearer ***' : headers[k];
+        return acc;
+      }, {} as Record<string, string>));
+
       response = await fetch(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-          ...(extraHeaders ?? {}),
-        },
+        headers,
         body: JSON.stringify({
           model: config.model,
           messages: [
@@ -99,13 +109,17 @@ async function streamOpenAICompatible(params: {
       // Network-level error (DNS, CORS, timeout, connection refused)
       const fetchError = fetchErr instanceof Error ? fetchErr : new Error(String(fetchErr));
       console.error(`[NVIDIA] Network error:`, fetchError.message);
-      throw new Error(`Network error: ${fetchError.message}. Check API endpoint, CORS, and network connectivity.`);
+      console.error(`[NVIDIA] Failed URL:`, url);
+      console.error(`[NVIDIA] API key present:`, !!apiKey);
+      console.error(`[NVIDIA] API key prefix:`, apiKey?.slice(0, 6));
+      throw new Error(`Network error: ${fetchError.message}. The NVIDIA API may be blocking Vercel's IP ranges. Try setting NVIDIA_API_BASE_URL to a different endpoint, or use OpenRouter/Gemini instead.`);
     }
 
     console.log(`[NVIDIA] Response status: ${response.status}`);
 
     if (!response.ok) {
       const errBody = await response.text().catch(() => '');
+      console.error(`[NVIDIA] Error response:`, errBody);
       throw new Error(`Provider HTTP ${response.status}: ${errBody.slice(0, 240)}`);
     }
 
