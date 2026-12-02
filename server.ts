@@ -94,12 +94,12 @@ async function startServer() {
       dbBackend: 'firebase_firestore',
       fishAudioConfigured: hasFishAudioApiKey(),
       groqConfigured: hasGroqApiKey(),
-      aiKeySummaries: getServerAIKeySummaries(),
       defaultProvider: getDefaultPreferredProvider(),
     });
   });
 
-  app.get('/api/server/status', (_req, res) => {
+  app.get('/api/server/status', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     res.json({
       dbBackend: 'firebase_firestore',
       fishAudioConfigured: hasFishAudioApiKey(),
