@@ -359,25 +359,13 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                 {voice.description}
               </p>
 
-              {/* Provider & Fish Audio Reference ID Mapping */}
+              {/* Fixed text-to-speech provider: Fish Audio */}
               <div className="mt-4 space-y-3 border-t border-white/10 pt-3.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor={`provider-${voice.id}`} className="text-slate-400">
-                    TTS Provider
-                  </label>
-                  <select
-                    id={`provider-${voice.id}`}
-                    value={voice.provider}
-                    onChange={(e) =>
-                      onUpdateVoiceProfile(voice.id, {
-                        provider: e.target.value as VoiceProfile['provider'],
-                      })
-                    }
-                    className="glass-input min-h-[42px] rounded-xl px-3 py-1.5 text-xs text-slate-100"
-                  >
-                    <option value="fish_audio">Fish Audio (Preferred)</option>
-                    <option value="browser_speech">Browser SpeechSynthesis</option>
-                  </select>
+                  <span className="text-slate-400">TTS Provider</span>
+                  <span className="rounded-full bg-cyan-400/10 px-3 py-1.5 font-semibold text-cyan-200">
+                    Fish Audio
+                  </span>
                 </div>
 
                 <div>
