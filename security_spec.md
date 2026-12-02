@@ -1,7 +1,7 @@
 # ARSEAR Firestore Security Specification (Phase 0)
 
 ## 1. Data Invariants
-1. **Strict Ownership & Verified Email**: Every user document (`/users/{userId}`) and every nested resource (`settings`, `voiceProfiles`, `aiConfigs`, `memories`, `conversations`, `messages`, `errorLogs`) may only be read or written by an authenticated user whose `request.auth.uid == userId` AND `request.auth.token.email_verified == true`.
+1. **Strict Guest Ownership**: Every user document (`/users/{userId}`) and every nested resource (`settings`, `voiceProfiles`, `aiConfigs`, `memories`, `conversations`, `messages`, `errorLogs`) may only be read or written by an authenticated Firebase session whose `request.auth.uid == userId`. New visitors receive anonymous guest sessions automatically; email verification is not required.
 2. **PII Isolation**: `/users/{userId}` contains `email` and `displayName`. `allow list` on `/users` is forbidden; only owner `get`/`create`/`update`/`delete` is permitted.
 3. **Parent Integrity (Master Gate)**:
    - Every subcollection under `/users/{userId}` requires `/users/{userId}` to exist (`existsAfter(...)` to allow atomic initial user seeding in a single batch).
@@ -12,7 +12,7 @@
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Cross-Tenant Read**: User B attempts `get(/users/userA/memories/mem1)` -> `PERMISSION_DENIED`.
-2. **Unverified Email Write**: User A with `email_verified: false` attempts `set(/users/userA, ...)` -> `PERMISSION_DENIED`.
+2. **Unauthenticated Write**: A visitor with no Firebase session attempts `set(/users/userA, ...)` -> `PERMISSION_DENIED`. A valid anonymous session may write only under its own UID.
 3. **Identity Spoofing on Create**: User A writes `/users/userA/memories/mem1` with `userId: "userB"` -> `PERMISSION_DENIED`.
 4. **Ghost / Shadow Field Injection**: User A creates `/users/userA` with extra field `isAdmin: true` -> `PERMISSION_DENIED`.
 5. **Timestamp Forgery on Create**: User A creates memory with `createdAt: "2020-01-01T00:00:00Z"` instead of `request.time` -> `PERMISSION_DENIED`.
