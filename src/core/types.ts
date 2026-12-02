@@ -4,8 +4,6 @@ export type VoiceProfileId =
   | 'american_female'
   | 'british_female';
 
-export type TTSProviderId = 'fish_audio';
-
 export interface VoiceProfile {
   id: VoiceProfileId;
   label: string;
@@ -14,10 +12,8 @@ export interface VoiceProfile {
   accent: 'American English' | 'British English';
   langCode: 'en-US' | 'en-GB';
   description: string;
-  provider: TTSProviderId;
   fishAudioReferenceId: string;
   fishAudioModelTitle: string;
-  browserVoiceHint: string;
   speed: number;
   pitch: number;
   volume: number;
@@ -96,8 +92,6 @@ export interface AppSettings {
   speechSpeed: number;
   activeAiProvider: 'nvidia';
   fishAudioModel: string;
-  /** Legacy Firestore field retained for safe migration; always false. */
-  ttsFallbackEnabled: false;
 }
 
 export interface PipelineMetrics {
