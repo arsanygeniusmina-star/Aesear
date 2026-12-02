@@ -117,8 +117,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (command.type === 'switch_voice') {
       const targetProfile = getVoice(command.voiceId);
-      settingsPatch = {
-        previousVoiceId: settings.activeVoiceId,
+      settingsPatch = {        previousVoiceId: settings.activeVoiceId,
         activeVoiceId: command.voiceId,
       };
       replyText = `Certainly! I've changed my voice to ${targetProfile.label}.`;
@@ -237,8 +236,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           action: 'update',
           existingId: decision.existingId,
           category: candidate.category,
-          content: candidate.content,
-          importance: candidate.importance,
+          content: candidate.content,          importance: candidate.importance,
         });
       }
     }
@@ -361,4 +359,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           sendEvent('done', {
             assistantContent: textToSave,
             spokenContent: spoken,
-            personalityUsed: resolvedPersonality,
+            personalityUsed: resolvedPersonality,            voiceUsed: nextSettings.activeVoiceId,
+            settings: nextSettings,
+            settingsPatch,
+            latencyMs: totalMs,
+            aiFirstTokenMs: firstTokenAt ? firstTokenAt - requestStart : totalMs,
+          });
+        },
+      },
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'AI provider stream failed';
+    sendEvent('error', {
+      code: 'AI_PROVIDER_ERROR',
+      message: `The ${activeProvider} AI service could not respond: ${msg}`,
+      provider: activeProvider,
+    });
+  } finally {
+    res.end();
+  }
+}
