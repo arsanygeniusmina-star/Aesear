@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { verifyFirebaseIdToken } from '../../src/server/requestAuth.ts';
 
 export const config = { maxDuration: 30 };
 import {
@@ -9,6 +10,10 @@ import { VOICE_ORDER } from '@src/core/commands';
 import type { VoiceProfileId, VoiceProfile } from '@src/core/types';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (!(await verifyFirebaseIdToken(req.headers.authorization))) {
+    res.status(401).json({ error: 'Sign-in required.', code: 'AUTH_REQUIRED' });
+    return;
+  }
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     res.status(405).json({ error: 'Method not allowed.' });
