@@ -210,11 +210,12 @@ async function streamOpenAICompatible(params: {
   }
 }
 
-// Fallback chain: All free OpenRouter models + Gemini direct (prioritized by speed/reliability)
+// Fallback chain: Fastest & most reliable first
+// Gemini 3.1 Flash Lite is fastest & most reliable on free tier
 const FALLBACK_CHAIN: Array<{ provider: AIProviderId; model: string; label: string }> = [
+  { provider: 'gemini', model: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite' },
   { provider: 'openrouter', model: 'baidu/ernie-5.5-flash-preview:free', label: 'ERNIE 5.5 Flash Free' },
   { provider: 'openrouter', model: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma 4 26B Free' },
-  { provider: 'gemini', model: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite' },
 ];
 
 // Track model health to avoid hammering failing models
