@@ -417,16 +417,13 @@ export async function streamAIResponse(params: {
       lastError = err instanceof Error ? err : new Error(String(err));
       console.warn(`[FALLBACK] ${entry.label} failed: ${lastError.message}`);
       
-      if (!isRateLimitError(err)) {
-        // Non-rate-limit error: if it's the primary requested provider, fail fast
-        if (entry === primaryEntry) throw err;
-        // Otherwise continue to next fallback
-        continue;
-      }
+      // ALWAYS try next model on ANY error (rate limit, 500, 404, network, etc.)
+      const isLastEntry = entry === attemptOrder[attemptOrder.length - 1];
+      if (isLastEntry) break;
       
-      // Rate limit: wait before trying next provider
-      const delay = 1000 + Math.random() * 1000;
-      console.log(`[FALLBACK] Rate limited, waiting ${delay}ms before next provider...`);
+      // Wait before trying next provider (shorter for non-rate-limit errors)
+      const delay = isRateLimit ? (1000 + Math.random() * 1000) : 500;
+      console.log(`[FALLBACK] ${isRateLimit ? 'Rate limited' : 'Error'}, waiting ${delay}ms before next model...`);
       await new Promise(r => setTimeout(r, delay));
     }
   }
