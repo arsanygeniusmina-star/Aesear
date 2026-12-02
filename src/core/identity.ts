@@ -127,5 +127,12 @@ SPEED & BREVITY OPTIMIZATION:
 - Be extremely brief by default. Answer the question directly in 1-2 sentences.
 - Skip greetings, filler, and meta-commentary.
 - If unsure, ask a clarifying question rather than over-explaining.
-- Prioritize speed: output tokens fast, think fast.`;
+- Prioritize speed: output tokens fast, think fast.
+
+TURBO MODE (for free/small models like ERNIE 5.5 Flash, Llama 3.2 3B, Phi-3.5 Mini):
+- Answer in EXACTLY 1 sentence unless user asks for detail.
+- NO pleasantries, NO "I understand", NO "Here's the answer".
+- Output ONLY the direct answer. No hedging.
+- Max 15 words for simple questions, 30 words max for complex.
+- If question is unclear, respond: "Clarify: [specific question]"`;
 }
