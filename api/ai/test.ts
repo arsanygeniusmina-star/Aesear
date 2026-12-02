@@ -1,12 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { AIProviderConfig } from '../../src/core/types.ts';
 import { testAIProviderConnection } from '../../src/server/aiService.ts';
-import { requireVerifiedUser } from '../../src/server/requestAuth.ts';
+import { requireAuthenticatedUser } from '../../src/server/requestAuth.ts';
 
 export const config = { maxDuration: 60 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authenticatedUid = await requireVerifiedUser(req.headers.authorization, res, {
+  const authenticatedUid = await requireAuthenticatedUser(req.headers.authorization, res, {
     scope: 'ai-test',
     maxRequests: 8,
   });
