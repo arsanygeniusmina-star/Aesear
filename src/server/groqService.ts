@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { getGroqApiKey } from './secretStore.ts';
 
 const GROQ_TRANSCRIPTION_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
@@ -32,8 +33,8 @@ export async function transcribeWithGroq(input: GroqTranscriptionInput): Promise
 
   const audioBuffer = Buffer.from(input.audioBase64, 'base64');
   if (audioBuffer.length < 1000) throw new Error('The recorded audio is too short or empty.');
-  if (audioBuffer.length > 4 * 1024 * 1024) {
-    throw new Error('Audio clip exceeds the 4 MB upload limit. Please speak in shorter turns.');
+  if (audioBuffer.length > 3 * 1024 * 1024) {
+    throw new Error('Audio clip exceeds the 3 MB upload limit. Please speak in shorter turns.');
   }
 
   const requestedMime = (input.mimeType || 'audio/webm').split(';')[0].toLowerCase();
