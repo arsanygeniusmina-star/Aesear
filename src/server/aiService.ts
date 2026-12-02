@@ -208,9 +208,10 @@ async function streamOpenAICompatible(params: {
   }
 }
 
-// Fallback chain: ONLY Ernie 5.5 Flash and Gemini 3.1 Flash Lite (Nemotron 3 Ultra causing 500 on OpenRouter)
+// Fallback chain: Ernie 5.5 Flash, Gemma 4 26B, Gemini 3.1 Flash Lite
 const FALLBACK_CHAIN: Array<{ provider: AIProviderId; model: string; label: string }> = [
   { provider: 'openrouter', model: 'baidu/ernie-5.5-flash-preview:free', label: 'ERNIE 5.5 Flash Free' },
+  { provider: 'openrouter', model: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma 4 26B Free' },
   { provider: 'gemini', model: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite' },
 ];
 
