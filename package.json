@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test firestore.rules.test.ts src/core/*.test.ts src/server/*.test.ts"
+    "test": "tsx --test firestore.rules.test.ts src/core/*.test.ts src/server/*.test.ts",
+    "deploy:firestore-rules": "firebase deploy --only firestore:ai-studio-arsear-bca175a7-1e4b-4307-a543-691477094820"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
