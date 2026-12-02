@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { CheckCircle2, AlertCircle, Zap, Save, Check, Info, AlertTriangle } from 'lucide-react';
+import { Activity, AlertCircle, CheckCircle2, Cpu, KeyRound, Mic, Save, Volume2, Zap } from 'lucide-react';
 import { calculateRobotAge } from '../core/identity.ts';
 import type { AIProviderConfig, AIProviderId, AppSettings } from '../core/types.ts';
 
@@ -14,6 +14,8 @@ interface AISettingsViewProps {
   settings: AppSettings;
   aiProviders: AIProviderConfig[];
   modelCatalog: Record<AIProviderId, ModelCatalogItem[]>;
+  groqConfigured: boolean;
+  fishAudioConfigured: boolean;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   onUpdateProvider: (
     provider: AIProviderId,
@@ -24,428 +26,251 @@ interface AISettingsViewProps {
     latencyMs: number;
     message: string;
   }>;
+  onSaveGroqApiKey: (apiKey: string) => Promise<void>;
+  onSaveFishApiKey: (apiKey: string) => Promise<void>;
 }
-
-const PROVIDER_META: Record<AIProviderId, { name: string; short: string; endpoint: string }> = {
-  openrouter: {
-    name: 'OpenRouter',
-    short: 'OpenRouter',
-    endpoint: 'openrouter.ai/api/v1/chat/completions',
-  },
-  nvidia: {
-    name: 'NVIDIA NIM',
-    short: 'NVIDIA',
-    endpoint: 'integrate.api.nvidia.com/v1/chat/completions',
-  },
-  gemini: {
-    name: 'Google Gemini',
-    short: 'Gemini',
-    endpoint: '@google/genai server SDK',
-  },
-  groq: {
-    name: 'Groq Whisper',
-    short: 'Groq STT',
-    endpoint: 'api.groq.com/openai/v1/audio/transcriptions',
-  },
-};
 
 export const AISettingsView: React.FC<AISettingsViewProps> = ({
   settings,
   aiProviders,
   modelCatalog,
+  groqConfigured,
+  fishAudioConfigured,
   onUpdateSettings,
   onUpdateProvider,
   onTestProvider,
+  onSaveGroqApiKey,
+  onSaveFishApiKey,
 }) => {
-  const [selectedTab, setSelectedTab] = useState<AIProviderId>(
-    settings.activeAiProvider
-  );
-  const [apiKeyDraft, setApiKeyDraft] = useState('');
-  const [customModel, setCustomModel] = useState('');
-  const [savedFlash, setSavedFlash] = useState(false);
+  const provider = aiProviders.find((item) => item.provider === 'nvidia');
+  const models = modelCatalog.nvidia || [];
+  const [nvidiaKey, setNvidiaKey] = useState('');
+  const [groqKey, setGroqKey] = useState('');
+  const [fishKey, setFishKey] = useState('');
+  const [saving, setSaving] = useState('');
+  const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{
     ok: boolean;
     latencyMs: number;
     message: string;
   } | null>(null);
-  const [testing, setTesting] = useState(false);
-
-  const currentProvider =
-    aiProviders.find((p) => p.provider === selectedTab) ?? aiProviders[0];
-  const models = modelCatalog[selectedTab] ?? [];
+  const [notice, setNotice] = useState('');
+  const isVercel = typeof window !== 'undefined' && window.location.hostname.includes('vercel.app');
   const age = calculateRobotAge(settings.creationDate);
 
-  const [vercelWarning, setVercelWarning] = useState(false);
-
-  const isVercel = typeof window !== 'undefined' && window.location.hostname.includes('vercel.app');
-
-  const handleSaveProvider = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const patch: Partial<AIProviderConfig & { apiKey?: string }> = {
-      model: customModel.trim() || currentProvider.model,
-      timeoutMs: currentProvider.timeoutMs,
-      streaming: currentProvider.streaming,
-      temperature: currentProvider.temperature,
-      maxTokens: currentProvider.maxTokens,
-    };
-    const hasApiKeyInput = apiKeyDraft.trim();
-    if (hasApiKeyInput) {
-      if (isVercel) {
-        setVercelWarning(true);
-        setTimeout(() => setVercelWarning(false), 5000);
-        // Don't include API key in patch on Vercel - it won't persist
-      } else {
-        patch.apiKey = apiKeyDraft.trim();
-      }
+  const saveKey = async (
+    service: 'nvidia' | 'groq' | 'fish',
+    value: string
+  ) => {
+    if (!value.trim()) {
+      setNotice('Paste a key before saving.');
+      return;
     }
-    await onUpdateProvider(selectedTab, patch);
-    if (!isVercel || !hasApiKeyInput) {
-      setApiKeyDraft('');
-      setCustomModel('');
-      setSavedFlash(true);
-      setTimeout(() => setSavedFlash(false), 1800);
+    if (isVercel) {
+      const variable = service === 'nvidia'
+        ? 'NVIDIA_API_KEY'
+        : service === 'groq'
+          ? 'GROQ_API_KEY'
+          : 'FISH_AUDIO_API_KEY';
+      setNotice('For this Vercel deployment, add ' + variable + ' in Project Settings → Environment Variables, then redeploy.');
+      return;
+    }
+
+    setSaving(service);
+    setNotice('');
+    try {
+      if (service === 'nvidia') {
+        await onUpdateProvider('nvidia', { apiKey: value.trim() });
+        setNvidiaKey('');
+      } else if (service === 'groq') {
+        await onSaveGroqApiKey(value.trim());
+        setGroqKey('');
+      } else {
+        await onSaveFishApiKey(value.trim());
+        setFishKey('');
+      }
+      setNotice('Key saved on the server.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'The key could not be saved.');
+    } finally {
+      setSaving('');
     }
   };
 
-  const handleRunTest = async () => {
+  const runTest = async () => {
     setTesting(true);
     setTestResult(null);
     try {
-      const result = await onTestProvider(selectedTab);
-      setTestResult(result);
+      setTestResult(await onTestProvider('nvidia'));
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        latencyMs: 0,
+        message: err instanceof Error ? err.message : 'NVIDIA NIM test failed.',
+      });
     } finally {
       setTesting(false);
     }
   };
 
+  const statusCard = (
+    title: string,
+    subtitle: string,
+    ready: boolean,
+    icon: React.ElementType
+  ) => {
+    const Icon = icon;
+    return (
+      <div className="glass-surface flex items-center gap-3 rounded-2xl p-4">
+        <div className="rounded-xl bg-white/5 p-2.5">
+          <Icon className="h-4 w-4 text-cyan-300" aria-hidden="true" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-slate-100">{title}</p>
+          <p className="mt-1 text-[11px] text-slate-400">{subtitle}</p>
+        </div>
+        {ready ? (
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" aria-label="Configured" />
+        ) : (
+          <AlertCircle className="h-4 w-4 shrink-0 text-amber-300" aria-label="Needs configuration" />
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-5">
-      {/* Active Provider & Identity Creation Date */}
       <motion.section
         className="glass-panel rounded-3xl p-5 sm:p-6"
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 400, damping: 35 }}
       >
-        <h1 className="font-display text-xl font-semibold text-slate-100">
-          AI Brain & Identity Configuration
-        </h1>
-        <p className="mt-1 text-xs text-slate-400">
-          Configure modular AI providers securely on the server. Private API keys stay strictly on the server.
-        </p>
+        <div className="flex items-start gap-3">
+          <div className="rounded-2xl bg-cyan-400/10 p-3">
+            <Cpu className="h-5 w-5 text-cyan-300" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="font-display text-xl font-semibold text-slate-100">ARSEAR AI Core</h1>
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">
+              One language-model brain and two dedicated audio services. No provider switching or silent model fallback.
+            </p>
+          </div>
+        </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-4 border-t border-white/10 pt-5 md:grid-cols-2">
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.05, type: 'spring', stiffness: 400, damping: 35 }}
+        <div className="mt-5 grid gap-3 md:grid-cols-3">
+          {statusCard('NVIDIA NIM', provider?.maskedKey ? 'API key configured' : 'NVIDIA_API_KEY required', Boolean(provider?.maskedKey), Cpu)}
+          {statusCard('Groq Whisper', groqConfigured ? 'Voice transcription ready' : 'GROQ_API_KEY required', groqConfigured, Mic)}
+          {statusCard('Fish Audio', fishAudioConfigured ? 'Speech generation ready' : 'FISH_AUDIO_API_KEY required', fishAudioConfigured, Volume2)}
+        </div>
+
+        <div className="mt-5 rounded-2xl border border-white/10 bg-black/10 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-slate-100">Only AI brain</span>
+            <span className="rounded-full bg-cyan-400/10 px-2.5 py-1 text-[10px] font-semibold text-cyan-200">NVIDIA NIM</span>
+          </div>
+          <p className="mt-2 text-xs text-slate-400">Nemotron 3.5 Lightning 30B A3B · streaming · 60-second timeout · bounded retry on temporary server errors</p>
+          <label htmlFor="nvidia-model" className="mt-4 block text-xs font-medium text-slate-200">NVIDIA model</label>
+          <select
+            id="nvidia-model"
+            value={provider?.model || 'nvidia/nemotron-3.5-lightning-30b-a3b'}
+            onChange={(event) => void onUpdateProvider('nvidia', { model: event.target.value })}
+            className="glass-input mt-1.5 min-h-[44px] w-full rounded-xl px-3.5 py-2 text-xs text-slate-100"
           >
-            <label htmlFor="active-ai-provider" className="block text-xs font-medium text-slate-200">
-              Active AI Provider
-            </label>
-            <select
-              id="active-ai-provider"
-              value={settings.activeAiProvider}
-              onChange={(e) =>
-                void onUpdateSettings({
-                  activeAiProvider: e.target.value as AIProviderId,
-                })
-              }
-              className="glass-input mt-1.5 min-h-[46px] w-full rounded-xl px-3.5 py-2 text-sm text-slate-100"
+            {models.map((model) => (
+              <option key={model.id} value={model.id}>{model.label} ({model.contextWindow})</option>
+            ))}
+            {!models.some((model) => model.id === provider?.model) && provider?.model && (
+              <option value={provider.model}>{provider.model}</option>
+            )}
+          </select>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void runTest()}
+              disabled={testing}
+              className="pressable inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-50"
             >
-              <option value="openrouter">OpenRouter</option>
-              <option value="nvidia">NVIDIA NIM</option>
-              <option value="gemini">Google Gemini</option>
-            </select>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1, type: 'spring', stiffness: 400, damping: 35 }}
-          >
-            <label htmlFor="creation-date-input" className="block text-xs font-medium text-slate-200">
-              ARSEAR Creation Date ({age.humanReadable})
-            </label>
-            <input
-              id="creation-date-input"
-              type="date"
-              value={settings.creationDate.slice(0, 10)}
-              onChange={(e) => {
-                if (!e.target.value) return;
-                void onUpdateSettings({
-                  creationDate: new Date(`${e.target.value}T00:00:00.000Z`).toISOString(),
-                });
-              }}
-              className="glass-input mt-1.5 min-h-[46px] w-full rounded-xl px-3.5 py-2 font-mono text-sm text-slate-100"
-            />
-          </motion.div>
+              <Zap className="h-4 w-4" aria-hidden="true" />
+              {testing ? 'Testing NVIDIA…' : 'Test NVIDIA connection'}
+            </button>
+            <span className="text-[11px] text-slate-500">{provider?.maskedKey || 'No NVIDIA key detected'}</span>
+          </div>
         </div>
       </motion.section>
 
-      {/* Provider Configuration Card */}
       <motion.section
         className="glass-panel rounded-3xl p-5 sm:p-6"
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 400, damping: 35, delay: 0.05 }}
+        transition={{ delay: 0.05, type: 'spring', stiffness: 400, damping: 35 }}
       >
-        <motion.div
-          className="glass-surface grid grid-cols-3 gap-1 rounded-2xl p-1"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1, type: 'spring', stiffness: 400, damping: 35 }}
-        >
-          {(['openrouter', 'nvidia', 'gemini'] as AIProviderId[]).map((pid) => {
-            const cfg = aiProviders.find((p) => p.provider === pid);
-            const active = selectedTab === pid;
-            return (
-              <motion.button
-                key={pid}
-                type="button"
-                onClick={() => {
-                  setSelectedTab(pid);
-                  setTestResult(null);
-                }}
-                className={`relative min-h-[44px] rounded-xl px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap truncate ${
-                  active ? 'text-slate-950 font-semibold' : 'text-slate-300 hover:text-white'
-                }`}
-                whileHover={{ scale: 1.01 }}
-                whileTap={{ scale: 0.99 }}
-                layout
-              >
-                {active && (
-                  <motion.span
-                    layoutId="ai-provider-tab"
-                    transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                    className="absolute inset-0 rounded-xl bg-cyan-400"
-                  />
-                )}
-                <span className="relative z-10">
-                  {PROVIDER_META[pid].short} · {cfg?.maskedKey ? 'Ready' : 'No Key'}
-                </span>
-              </motion.button>
-            );
-          })}
-        </motion.div>
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-cyan-300" aria-hidden="true" />
+          <h2 className="font-display text-sm font-semibold text-slate-100">Server credentials</h2>
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-slate-400">
+          Keys are sent to server endpoints only. They are never stored in Firestore or exposed in browser requests to the AI vendors.
+        </p>
 
-        {currentProvider && (
-          <motion.form
-            onSubmit={handleSaveProvider}
-            className="mt-5 space-y-4"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15, type: 'spring', stiffness: 400, damping: 35 }}
-          >
-            <div className="flex flex-col gap-1 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-              <span className="truncate">{PROVIDER_META[selectedTab].endpoint}</span>
-              <span className="font-mono text-slate-300">
-                Key: {currentProvider.maskedKey || 'None set'}
-                {currentProvider.hasEnvKey ? ' (env)' : ''}
-              </span>
+        <div className="mt-5 space-y-5">
+          <div>
+            <label htmlFor="nvidia-key" className="text-xs font-medium text-slate-200">NVIDIA NIM API key</label>
+            <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+              <input id="nvidia-key" type="password" value={nvidiaKey} onChange={(event) => setNvidiaKey(event.target.value)} placeholder={provider?.maskedKey ? 'Enter replacement key' : 'Paste NVIDIA API key'} autoComplete="off" className="glass-input min-h-[44px] flex-1 rounded-xl px-3.5 py-2 text-xs text-slate-100" />
+              <button type="button" onClick={() => void saveKey('nvidia', nvidiaKey)} disabled={saving !== ''} className="pressable inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-50"><Save className="h-3.5 w-3.5" />{saving === 'nvidia' ? 'Saving…' : 'Save NVIDIA key'}</button>
             </div>
+          </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.05 }}
-              >
-                <label htmlFor="provider-model-select" className="block text-xs font-medium text-slate-200">
-                  Model Selection
-                </label>
-                <select
-                  id="provider-model-select"
-                  value={currentProvider.model}
-                  onChange={(e) =>
-                    void onUpdateProvider(selectedTab, { model: e.target.value })
-                  }
-                  className="glass-input mt-1.5 min-h-[44px] w-full rounded-xl px-3.5 py-2 text-xs text-slate-100"
-                >
-                  {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label} ({m.contextWindow})
-                    </option>
-                  ))}
-                  {!models.some((m) => m.id === currentProvider.model) && (
-                    <option value={currentProvider.model}>
-                      {currentProvider.model}
-                    </option>
-                  )}
-                </select>
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-              >
-                <label htmlFor="custom-model-id" className="block text-xs font-medium text-slate-200">
-                  Custom Model ID
-                </label>
-                <input
-                  id="custom-model-id"
-                  type="text"
-                  value={customModel}
-                  onChange={(e) => setCustomModel(e.target.value)}
-                  placeholder={currentProvider.model}
-                  className="glass-input mt-1.5 min-h-[44px] w-full rounded-xl px-3.5 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600"
-                />
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.15 }}
-              >
-                <label htmlFor="provider-api-key" className="block text-xs font-medium text-slate-200">
-                  Server API Key Override
-                </label>
-                <input
-                  id="provider-api-key"
-                  type="password"
-                  value={apiKeyDraft}
-                  onChange={(e) => setApiKeyDraft(e.target.value)}
-                  placeholder={
-                    currentProvider.maskedKey
-                      ? 'Enter new key to replace...'
-                      : 'Paste provider API key...'
-                  }
-                  className="glass-input mt-1.5 min-h-[44px] w-full rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder:text-slate-500"
-                />
-                {isVercel && (
-                  <motion.p
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="mt-2 flex items-center gap-1.5 text-[11px] text-amber-300"
-                  >
-                    <Info className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
-                    <span>
-                      On Vercel, API keys must be set in <strong>Vercel Dashboard → Environment Variables</strong> (not here).
-                    </span>
-                  </motion.p>
-                )}
-              </motion.div>
-
-              <motion.div
-                className="grid grid-cols-2 gap-3"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-              >
-                <div>
-                  <label htmlFor="provider-timeout" className="block text-xs font-medium text-slate-200">
-                    Timeout (ms)
-                  </label>
-                  <input
-                    id="provider-timeout"
-                    type="number"
-                    min={5000}
-                    max={60000}
-                    step={1000}
-                    value={currentProvider.timeoutMs}
-                    onChange={(e) =>
-                      void onUpdateProvider(selectedTab, {
-                        timeoutMs: Number(e.target.value) || 25000,
-                      })
-                    }
-                    className="glass-input mt-1.5 min-h-[44px] w-full rounded-xl px-3 py-2 font-mono text-xs tabular-nums text-slate-100"
-                  />
-                </div>
-                <div className="flex items-end">
-                  <label className="glass-surface pressable flex min-h-[44px] w-full cursor-pointer items-center justify-between rounded-xl px-3.5 py-2 text-xs text-slate-200">
-                    <span>Streaming</span>
-                    <input
-                      type="checkbox"
-                      checked={currentProvider.streaming}
-                      onChange={(e) =>
-                        void onUpdateProvider(selectedTab, {
-                          streaming: e.target.checked,
-                        })
-                      }
-                      className="h-4 w-4 accent-cyan-400"
-                    />
-                  </label>
-                </div>
-              </motion.div>
+          <div>
+            <label htmlFor="groq-key" className="text-xs font-medium text-slate-200">Groq API key · Whisper STT</label>
+            <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+              <input id="groq-key" type="password" value={groqKey} onChange={(event) => setGroqKey(event.target.value)} placeholder={groqConfigured ? 'Enter replacement key' : 'Paste Groq API key'} autoComplete="off" className="glass-input min-h-[44px] flex-1 rounded-xl px-3.5 py-2 text-xs text-slate-100" />
+              <button type="button" onClick={() => void saveKey('groq', groqKey)} disabled={saving !== ''} className="pressable inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-50"><Save className="h-3.5 w-3.5" />{saving === 'groq' ? 'Saving…' : 'Save Groq key'}</button>
             </div>
+          </div>
 
-            <motion.div
-              className="flex flex-wrap items-center gap-3 pt-2"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.25 }}
-            >
-              <motion.button
-                type="submit"
-                className="pressable inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-cyan-400 px-5 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300 whitespace-nowrap shrink-0"
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                {savedFlash ? (
-                  <Check className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Save className="h-4 w-4" aria-hidden="true" />
-                )}
-                <span>{savedFlash ? 'Saved' : 'Save Settings'}</span>
-              </motion.button>
+          <div>
+            <label htmlFor="fish-key" className="text-xs font-medium text-slate-200">Fish Audio API key · TTS</label>
+            <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+              <input id="fish-key" type="password" value={fishKey} onChange={(event) => setFishKey(event.target.value)} placeholder={fishAudioConfigured ? 'Enter replacement key' : 'Paste Fish Audio API key'} autoComplete="off" className="glass-input min-h-[44px] flex-1 rounded-xl px-3.5 py-2 text-xs text-slate-100" />
+              <button type="button" onClick={() => void saveKey('fish', fishKey)} disabled={saving !== ''} className="pressable inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-50"><Save className="h-3.5 w-3.5" />{saving === 'fish' ? 'Saving…' : 'Save Fish key'}</button>
+            </div>
+          </div>
+        </div>
 
-              <motion.button
-                type="button"
-                onClick={() => void handleRunTest()}
-                disabled={testing}
-                className="pressable glass-surface inline-flex min-h-[46px] items-center gap-2 rounded-2xl px-4 py-2 text-xs font-medium text-slate-100 hover:bg-white/10 disabled:opacity-40 whitespace-nowrap shrink-0"
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                <Zap className="h-4 w-4 text-cyan-300" aria-hidden="true" />
-                <span>{testing ? 'Testing...' : 'Test Connection'}</span>
-              </motion.button>
-            </motion.div>
-
-            {vercelWarning && (
-              <motion.div
-                initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                className="flex items-center gap-2.5 rounded-2xl border border-amber-400/40 bg-amber-500/15 p-3.5 text-xs text-amber-100"
-                role="alert"
-              >
-                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
-                <span>
-                  <strong>Vercel Deployment Detected:</strong> API keys cannot be saved from the UI.
-                  Set <code className="px-1.5 py-0.5 rounded bg-black/30 font-mono text-amber-200">OPENROUTER_API_KEY</code>,{' '}
-                  <code className="px-1.5 py-0.5 rounded bg-black/30 font-mono text-amber-200">NVIDIA_API_KEY</code>,{' '}
-                  or <code className="px-1.5 py-0.5 rounded bg-black/30 font-mono text-amber-200">GEMINI_API_KEY</code> in
-                  Vercel Dashboard → Settings → Environment Variables, then redeploy.
-                </span>
-              </motion.div>
-            )}
-
-            {testResult && (
-              <motion.div
-                role="status"
-                className={`flex items-center gap-2.5 rounded-2xl border p-3.5 text-xs ${
-                  testResult.ok
-                    ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-100'
-                    : 'border-rose-400/40 bg-rose-500/15 text-rose-100'
-                }`}
-                initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ type: 'spring', stiffness: 400, damping: 35 }}
-              >
-                {testResult.ok ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
-                ) : (
-                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-300" />
-                )}
-                <span>
-                  {testResult.message} ({testResult.latencyMs}ms)
-                </span>
-              </motion.div>
-            )}
-          </motion.form>
+        {notice && (
+          <p role="status" className="mt-4 rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-slate-200">{notice}</p>
         )}
+        {isVercel && (
+          <div className="mt-4 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-3.5 text-xs text-amber-100">
+            Vercel does not persist keys written to the function filesystem. Add <strong>NVIDIA_API_KEY</strong>, <strong>GROQ_API_KEY</strong>, and <strong>FISH_AUDIO_API_KEY</strong> in Vercel Project Settings → Environment Variables, then redeploy.
+          </div>
+        )}
+        {testResult && (
+          <div role="status" className={'mt-4 flex items-center gap-2 rounded-xl border p-3 text-xs ' + (testResult.ok ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-100' : 'border-rose-400/30 bg-rose-500/10 text-rose-100')}>
+            {testResult.ok ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0" />}
+            <span>{testResult.message} ({testResult.latencyMs} ms)</span>
+          </div>
+        )}
+      </motion.section>
+
+      <motion.section className="glass-panel rounded-3xl p-5 sm:p-6" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+        <h2 className="font-display text-sm font-semibold text-slate-100">Identity</h2>
+        <p className="mt-1 text-xs text-slate-400">ARSEAR creation date · {age.humanReadable}</p>
+        <label htmlFor="creation-date-input" className="mt-4 block text-xs font-medium text-slate-200">Creation date</label>
+        <input
+          id="creation-date-input"
+          type="date"
+          value={settings.creationDate.slice(0, 10)}
+          onChange={(event) => {
+            if (!event.target.value) return;
+            void onUpdateSettings({
+              creationDate: new Date(event.target.value + 'T00:00:00.000Z').toISOString(),
+            });
+          }}
+          className="glass-input mt-1.5 min-h-[44px] w-full rounded-xl px-3.5 py-2 font-mono text-xs text-slate-100"
+        />
       </motion.section>
     </div>
   );

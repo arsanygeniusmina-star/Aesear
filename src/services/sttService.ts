@@ -1,3 +1,5 @@
+import { getFirebaseAuthHeaders } from './requestAuth.ts';
+
 export interface AudioDeviceSummary {
   microphones: Array<{ deviceId: string; label: string }>;
   speakers: Array<{ deviceId: string; label: string }>;
@@ -5,63 +7,23 @@ export interface AudioDeviceSummary {
   permissionState: 'granted' | 'denied' | 'prompt' | 'unknown';
 }
 
-interface SpeechRecognitionAlternativeLike {
-  transcript: string;
-  confidence: number;
+export interface STTCallbacks {
+  onInterim: (text: string) => void;
+  onFinal: (text: string, endedAt: number) => void;
+  onListeningChange: (listening: boolean) => void;
+  onError: (code: string, message: string) => void;
 }
 
-interface SpeechRecognitionResultLike {
-  isFinal: boolean;
-  length: number;
-  [index: number]: SpeechRecognitionAlternativeLike;
-}
-
-interface SpeechRecognitionEventLike extends Event {
-  resultIndex: number;
-  results: {
-    length: number;
-    [index: number]: SpeechRecognitionResultLike;
-  };
-}
-
-interface SpeechRecognitionErrorEventLike extends Event {
-  error: string;
-  message?: string;
-}
-
-interface SpeechRecognitionLike extends EventTarget {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  maxAlternatives: number;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-  onstart: ((ev: Event) => void) | null;
-  onend: ((ev: Event) => void) | null;
-  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
-  onerror: ((ev: SpeechRecognitionErrorEventLike) => void) | null;
-}
-
-type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
-
-export function isWebSpeechRecognitionSupported(): boolean {
-  if (typeof window === 'undefined') return false;
-  const w = window as unknown as {
-    SpeechRecognition?: SpeechRecognitionCtor;
-    webkitSpeechRecognition?: SpeechRecognitionCtor;
-  };
-  return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
-}
-
-export function isMobileDevice(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  return /Android|iPhone|iPad|iPod|Mobile|IEMobile|Opera Mini/i.test(navigator.userAgent);
-}
-
-export function isAndroidChrome(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  return /Android/i.test(navigator.userAgent) && /Chrome/i.test(navigator.userAgent);
+export function isGroqWhisperSupported(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const secure = window.isSecureContext || window.location.hostname === 'localhost';
+  const mediaDevices = (navigator as unknown as { mediaDevices?: { getUserMedia?: unknown } }).mediaDevices;
+  const recorder = (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
+  return Boolean(
+    secure &&
+    typeof mediaDevices?.getUserMedia === 'function' &&
+    typeof recorder === 'function'
+  );
 }
 
 export async function inspectAudioHardware(): Promise<AudioDeviceSummary> {
@@ -76,7 +38,7 @@ export async function inspectAudioHardware(): Promise<AudioDeviceSummary> {
 
   let permissionState: AudioDeviceSummary['permissionState'] = 'unknown';
   try {
-    if (navigator.permissions && navigator.permissions.query) {
+    if (navigator.permissions?.query) {
       const status = await navigator.permissions.query({
         name: 'microphone' as PermissionName,
       });
@@ -89,31 +51,21 @@ export async function inspectAudioHardware(): Promise<AudioDeviceSummary> {
   try {
     const devices = await navigator.mediaDevices.enumerateDevices();
     const microphones = devices
-      .filter((d) => d.kind === 'audioinput')
-      .map((d, idx) => ({
-        deviceId: d.deviceId,
-        label: d.label || `Microphone ${idx + 1} (label hidden until permission granted)`,
+      .filter((device) => device.kind === 'audioinput')
+      .map((device, index) => ({
+        deviceId: device.deviceId,
+        label: device.label || ('Microphone ' + (index + 1) + ' (permission may be needed)'),
       }));
-
     const speakers = devices
-      .filter((d) => d.kind === 'audiooutput')
-      .map((d, idx) => ({
-        deviceId: d.deviceId,
-        label: d.label || `Audio Output ${idx + 1}`,
+      .filter((device) => device.kind === 'audiooutput')
+      .map((device, index) => ({
+        deviceId: device.deviceId,
+        label: device.label || ('Audio Output ' + (index + 1)),
       }));
-
-    const bluetoothLikelyConnected = [...microphones, ...speakers].some((d) =>
-      /\b(bluetooth|bt|a2dp|hands-free|headset|earbuds|speaker|jbl|sony|anker|bose)\b/i.test(
-        d.label
-      )
+    const bluetoothLikelyConnected = [...microphones, ...speakers].some((device) =>
+      /\b(bluetooth|bt|a2dp|hands-free|headset|earbuds|speaker|jbl|sony|anker|bose)\b/i.test(device.label)
     );
-
-    return {
-      microphones,
-      speakers,
-      bluetoothLikelyConnected,
-      permissionState,
-    };
+    return { microphones, speakers, bluetoothLikelyConnected, permissionState };
   } catch {
     return {
       microphones: [],
@@ -137,317 +89,376 @@ export async function requestExternalMicStream(): Promise<MediaStream> {
   });
 }
 
-export interface STTCallbacks {
-  onInterim: (text: string) => void;
-  onFinal: (text: string, endedAt: number) => void;
-  onListeningChange: (listening: boolean) => void;
-  onError: (code: string, message: string) => void;
+function selectRecorderMimeType(): string {
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/ogg;codecs=opus',
+  ];
+  return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || '';
 }
 
-export class SpeechRecognitionController {
-  private recognition: SpeechRecognitionLike | null = null;
-  private activeStream: MediaStream | null = null;
-  private suspended = false;
-  private keepAlive = false;
-  private lang = 'en-US';
+function getAudioExtension(mimeType: string): string {
+  if (mimeType.includes('mp4')) return 'mp4';
+  if (mimeType.includes('ogg')) return 'ogg';
+  return 'webm';
+}
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+/**
+ * Captures one utterance at a time, detects the pause after speech, then
+ * sends the audio to the private server-side Groq Whisper endpoint.
+ */
+export class GroqWhisperController {
   private callbacks: STTCallbacks;
-  private silenceTimer: number | null = null;
-  private pendingTranscript = '';
+  private language = 'en-US';
+  private running = false;
+  private continuous = false;
+  private suspended = false;
+  private session = 0;
+  private recorder: MediaRecorder | null = null;
+  private stream: MediaStream | null = null;
+  private audioContext: AudioContext | null = null;
+  private analyser: AnalyserNode | null = null;
+  private meterTimer: number | null = null;
+  private chunks: Blob[] = [];
+  private detectedSpeech = false;
+  private discardCurrent = false;
+  private recordingStartedAt = 0;
+  private lastSpeechAt = 0;
 
   constructor(callbacks: STTCallbacks) {
     this.callbacks = callbacks;
   }
 
-  setLanguage(lang: string) {
-    this.lang = lang || 'en-US';
-    if (this.recognition) {
-      this.recognition.lang = this.lang;
-    }
-  }
-
-  private clearSilenceTimer() {
-    if (this.silenceTimer !== null) {
-      window.clearTimeout(this.silenceTimer);
-      this.silenceTimer = null;
-    }
+  setLanguage(language: string): void {
+    this.language = language || 'en-US';
   }
 
   async start(continuousHandsFree = true): Promise<boolean> {
-    if (!isWebSpeechRecognitionSupported()) {
-      const isMobile = isMobileDevice();
-      const isAndroid = isAndroidChrome();
-      let msg = 'Web Speech API SpeechRecognition is unavailable in this browser.';
-      if (isMobile) {
-        msg += ' Falling back to Groq Whisper...';
-      } else {
-        msg += ' Use the manual text input fallback.';
-      }
-      this.callbacks.onError('STT_UNSUPPORTED', msg);
-      
-      // Fallback to Groq Whisper for unsupported browsers
-      return await this.startGroqFallback();
+    if (!isGroqWhisperSupported()) {
+      this.callbacks.onError(
+        'STT_UNSUPPORTED',
+        'Groq Whisper requires HTTPS, microphone permission and MediaRecorder support.'
+      );
+      return false;
     }
 
-    // Android Chrome can lose the transient user activation while a microphone
-    // permission promise is pending. Web Speech also manages its own mic capture,
-    // so opening a second getUserMedia stream here can interfere with recognition.
-    // Call SpeechRecognition.start() directly from the user's tap instead.
-    this.keepAlive = continuousHandsFree;
+    this.stop(false);
+    this.running = true;
+    this.continuous = continuousHandsFree;
     this.suspended = false;
-    
-    // Start immediately: Android Chrome requires SpeechRecognition.start()
-    // to run during the original user activation from the microphone tap.
-    this.startEngine();
-    return true;
-  }
 
-  private async startGroqFallback(): Promise<boolean> {
     try {
-      // Request mic permission
-      if (!this.activeStream) {
-        this.activeStream = await requestExternalMicStream();
-      }
-      
-      this.callbacks.onListeningChange(true);
-      this.callbacks.onError('GROQ_STT_ACTIVE', 'Using Groq Whisper for transcription');
-      
-      // Record audio chunks
-      const mediaRecorder = new MediaRecorder(this.activeStream, {
-        mimeType: 'audio/webm;codecs=opus',
-      });
-      
-      const chunks: BlobPart[] = [];
-      mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-      
-      mediaRecorder.onstop = async () => {
-        this.callbacks.onListeningChange(false);
-        const audioBlob = new Blob(chunks, { type: 'audio/webm' });
-        try {
-          const text = await this.transcribeWithGroq(audioBlob);
-          this.callbacks.onFinal(text, performance.now());
-        } catch (err) {
-          // Error already handled in transcribeWithGroq
-        }
-      };
-      
-      mediaRecorder.start(100); // Collect data every 100ms
-      
-      // Stop after 30 seconds max
-      setTimeout(() => {
-        if (mediaRecorder.state === 'recording') {
-          mediaRecorder.stop();
-        }
-      }, 30000);
-      
-      return true;
+      await this.startRecording();
+      return this.running;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Groq fallback failed';
-      this.callbacks.onError('GROQ_STT_FAILED', msg);
+      this.running = false;
+      this.continuous = false;
+      const error = err as DOMException;
+      if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
+        this.callbacks.onError(
+          'MIC_PERMISSION_DENIED',
+          'Microphone permission was denied. Allow microphone access for this site in Android Chrome settings.'
+        );
+      } else if (error?.name === 'NotFoundError') {
+        this.callbacks.onError('MIC_UNAVAILABLE', 'No microphone was found on this device.');
+      } else {
+        this.callbacks.onError(
+          'MIC_UNAVAILABLE',
+          err instanceof Error ? err.message : 'Unable to start microphone recording.'
+        );
+      }
+      this.callbacks.onListeningChange(false);
       return false;
     }
   }
 
-  private startEngine() {
-    if (this.suspended) return;
+  private async startRecording(): Promise<void> {
+    if (!this.running || this.suspended || this.recorder) return;
+    const sessionId = ++this.session;
+    const stream = await requestExternalMicStream();
 
-    const w = window as unknown as {
-      SpeechRecognition?: SpeechRecognitionCtor;
-      webkitSpeechRecognition?: SpeechRecognitionCtor;
-    };
-    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!Ctor) return;
-
-    if (this.recognition) {
-      try {
-        this.recognition.abort();
-      } catch {
-        // ignore
-      }
+    if (!this.running || this.suspended || sessionId !== this.session) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
     }
 
-    const rec = new Ctor();
-    
-    // Mobile-friendly settings
-    const isAndroid = isAndroidChrome();
-    rec.continuous = !isAndroid; // Android Chrome often fails with continuous=true
-    rec.interimResults = true;
-    rec.lang = this.lang;
-    rec.maxAlternatives = 1;
-    
-    // Android Chrome needs these settings
-    if (isAndroid) {
-      (rec as any).interimResults = true;
-      (rec as any).continuous = false; // Force single recognition on Android
-    }
+    this.stream = stream;
+    this.chunks = [];
+    this.detectedSpeech = false;
+    this.discardCurrent = false;
+    this.recordingStartedAt = performance.now();
+    this.lastSpeechAt = this.recordingStartedAt;
 
-    rec.onstart = () => {
-      this.callbacks.onListeningChange(true);
+    const mimeType = selectRecorderMimeType();
+    const recorder = mimeType
+      ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64000 })
+      : new MediaRecorder(stream);
+    this.recorder = recorder;
+
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) this.chunks.push(event.data);
     };
 
-    rec.onresult = (event: SpeechRecognitionEventLike) => {
-      if (this.suspended) return;
-      this.clearSilenceTimer();
-
-      let interim = '';
-      let finalChunk = '';
-
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const res = event.results[i];
-        const txt = res[0]?.transcript ?? '';
-        if (res.isFinal) {
-          finalChunk += ` ${txt}`;
-        } else {
-          interim += ` ${txt}`;
-        }
-      }
-
-      if (finalChunk.trim()) {
-        this.pendingTranscript = `${this.pendingTranscript} ${finalChunk}`.trim();
-        this.callbacks.onInterim(this.pendingTranscript);
-        const captured = this.pendingTranscript;
-        this.pendingTranscript = '';
-        this.callbacks.onFinal(captured, performance.now());
-      } else if (interim.trim()) {
-        const combined = `${this.pendingTranscript} ${interim}`.trim();
-        this.callbacks.onInterim(combined);
-        // Pause detection fallback if browser delays isFinal
-        this.silenceTimer = window.setTimeout(() => {
-          if (combined && !this.suspended) {
-            this.pendingTranscript = '';
-            this.callbacks.onFinal(combined, performance.now());
-          }
-        }, 1600);
-      }
+    recorder.onerror = () => {
+      if (sessionId !== this.session) return;
+      this.callbacks.onError('STT_RECORDING_FAILED', 'The microphone recorder stopped unexpectedly.');
+      this.stop();
     };
 
-    rec.onerror = (event: SpeechRecognitionErrorEventLike) => {
-      if (event.error === 'aborted' || this.suspended) return;
-      if (event.error === 'no-speech') {
-        // Normal silence during hands-free listening
-        return;
-      }
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-        this.keepAlive = false;
-        const isMobile = isMobileDevice();
-        let msg = 'Microphone permission denied.';
-        if (isMobile) {
-          msg += ' On mobile: Settings → Site permissions → Microphone → Allow.';
-        }
-        this.callbacks.onError('MIC_PERMISSION_DENIED', msg);
-        return;
-      }
-      if (event.error === 'audio-capture') {
-        this.keepAlive = false;
-        this.callbacks.onError('MIC_UNAVAILABLE', 'No active microphone detected.');
-        return;
-      }
-      if (event.error === 'network') {
-        this.keepAlive = false;
-        this.callbacks.onError('STT_NETWORK', 'Network error. Check internet connection.');
-        return;
-      }
-      // Log but don't stop on recoverable errors
-      console.warn('[STT] Recognition error:', event.error);
-    };
+    recorder.onstop = () => {
+      const actualMime = recorder.mimeType || mimeType || 'audio/webm';
+      const clip = new Blob(this.chunks, { type: actualMime });
+      const isCurrentSession = sessionId === this.session;
+      const shouldTranscribe =
+        isCurrentSession &&
+        this.running &&
+        !this.suspended &&
+        !this.discardCurrent &&
+        this.detectedSpeech &&
+        clip.size > 1200;
 
-    rec.onend = () => {
-      this.clearSilenceTimer();
+      this.releaseCapture(recorder);
       this.callbacks.onListeningChange(false);
-      
-      // On Android Chrome, recognition stops after each utterance - restart immediately
-      const isAndroid = isAndroidChrome();
-      const restartDelay = isAndroid ? 100 : 260;
-      
-      if (this.keepAlive && !this.suspended) {
-        window.setTimeout(() => {
-          if (this.keepAlive && !this.suspended) {
-            this.startEngine();
-          }
-        }, restartDelay);
+
+      if (!isCurrentSession) {
+        if (this.running && this.continuous && !this.suspended) {
+          this.scheduleRestart(this.session);
+        }
+        return;
+      }
+
+      if (shouldTranscribe) {
+        void this.transcribe(clip, sessionId);
+      } else if (this.running && this.continuous && !this.suspended) {
+        this.scheduleRestart(sessionId);
+      } else if (!this.continuous) {
+        this.running = false;
       }
     };
 
-    this.recognition = rec;
+    recorder.start(250);
+    this.callbacks.onListeningChange(true);
+    this.startSilenceDetection(sessionId, stream);
+  }
+
+  private startSilenceDetection(sessionId: number, stream: MediaStream): void {
+    let analyser: AnalyserNode | null = null;
+
     try {
-      rec.start();
+      const AudioContextCtor =
+        window.AudioContext ||
+        (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioContextCtor) {
+        this.audioContext = new AudioContextCtor();
+        const source = this.audioContext.createMediaStreamSource(stream);
+        analyser = this.audioContext.createAnalyser();
+        analyser.fftSize = 1024;
+        source.connect(analyser);
+        this.analyser = analyser;
+        if (this.audioContext.state === 'suspended') {
+          void this.audioContext.resume().catch(() => undefined);
+        }
+      }
     } catch {
-      // Ignore already-started race
+      // The independent watchdog below still enforces a recording time limit.
+      analyser = null;
+      this.analyser = null;
     }
-  }
 
-  /**
-   * Half-duplex suspend while ARSEAR speaks through the external Bluetooth speaker.
-   */
-  suspendForPlayback() {
-    this.suspended = true;
-    this.clearSilenceTimer();
-    this.pendingTranscript = '';
-    if (this.recognition) {
-      try {
-        this.recognition.abort();
-      } catch {
-        // ignore
+    const samples = analyser ? new Uint8Array(analyser.fftSize) : null;
+    this.meterTimer = window.setInterval(() => {
+      if (!this.recorder || sessionId !== this.session) return;
+      const now = performance.now();
+      const elapsed = now - this.recordingStartedAt;
+
+      if (analyser && samples) {
+        analyser.getByteTimeDomainData(samples);
+        let sumSquares = 0;
+        for (let index = 0; index < samples.length; index += 1) {
+          const centered = (samples[index] - 128) / 128;
+          sumSquares += centered * centered;
+        }
+        const rms = Math.sqrt(sumSquares / samples.length);
+        if (rms > 0.012) {
+          this.detectedSpeech = true;
+          this.lastSpeechAt = now;
+        }
       }
-    }
-    this.callbacks.onListeningChange(false);
+
+      if (this.detectedSpeech && now - this.lastSpeechAt > 1350) {
+        this.stopCurrentRecording(false);
+      } else if (!this.detectedSpeech && elapsed > 10000) {
+        this.stopCurrentRecording(true);
+      } else if (elapsed > 25000) {
+        // Hard stop even when Web Audio analysis is unavailable.
+        this.stopCurrentRecording(false);
+      }
+    }, 120);
   }
 
-  resumeAfterPlayback() {
-    if (!this.keepAlive) return;
-    this.suspended = false;
+  private stopCurrentRecording(discard: boolean): void {
+    this.discardCurrent = discard;
+    if (this.recorder && this.recorder.state !== 'inactive') {
+      try {
+        this.recorder.stop();
+      } catch {
+        this.releaseCapture(this.recorder);
+      }
+    } else {
+      this.releaseCapture(this.recorder);
+    }
+  }
+
+  private releaseCapture(expectedRecorder: MediaRecorder | null): void {
+    if (this.meterTimer !== null) {
+      window.clearInterval(this.meterTimer);
+      this.meterTimer = null;
+    }
+    this.analyser?.disconnect();
+    this.analyser = null;
+    if (this.audioContext) {
+      void this.audioContext.close().catch(() => undefined);
+      this.audioContext = null;
+    }
+    this.stream?.getTracks().forEach((track) => track.stop());
+    this.stream = null;
+    if (!expectedRecorder || this.recorder === expectedRecorder) {
+      this.recorder = null;
+      this.chunks = [];
+    }
+  }
+
+  private scheduleRestart(sessionId: number): void {
     window.setTimeout(() => {
-      if (this.keepAlive && !this.suspended) {
-        this.startEngine();
+      if (this.running && this.continuous && !this.suspended && sessionId === this.session) {
+        void this.startRecording().catch((err) => {
+          this.callbacks.onError(
+            'MIC_UNAVAILABLE',
+            err instanceof Error ? err.message : 'Unable to restart microphone recording.'
+          );
+          this.stop();
+        });
       }
-    }, 320);
+    }, 300);
   }
 
-  stop() {
-    this.keepAlive = false;
-    this.suspended = true;
-    this.clearSilenceTimer();
-    this.pendingTranscript = '';
-    if (this.recognition) {
-      try {
-        this.recognition.stop();
-      } catch {
-        // ignore
-      }
-      this.recognition = null;
-    }
-    this.callbacks.onListeningChange(false);
-  }
-
-  /**
-   * Transcribe audio using Groq Whisper API (fallback for unsupported browsers)
-   */
-  async transcribeWithGroq(audioBlob: Blob, language = 'en'): Promise<string> {
+  private async transcribe(blob: Blob, sessionId: number): Promise<void> {
     try {
-      const formData = new FormData();
-      formData.append('file', audioBlob, 'audio.webm');
-      formData.append('model', 'whisper-large-v3-turbo');
-      formData.append('language', language);
-      formData.append('response_format', 'json');
-      formData.append('temperature', '0');
+      const audio = await blobToBase64(blob);
+      const language = this.language.toLowerCase().startsWith('en')
+        ? 'en'
+        : /^[a-z]{2}$/i.test(this.language)
+          ? this.language.toLowerCase()
+          : undefined;
 
       const response = await fetch('/api/stt/groq', {
         method: 'POST',
-        body: formData,
+        headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
+        body: JSON.stringify({
+          audio,
+          mimeType: blob.type || 'audio/webm',
+          fileName: 'arsear-utterance.' + getAudioExtension(blob.type),
+          model: 'whisper-large-v3-turbo',
+          language,
+        }),
       });
 
+      const result = await response.json().catch(() => ({})) as {
+        text?: string;
+        error?: string;
+        code?: string;
+      };
       if (!response.ok) {
-        const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-        throw new Error(error.error || `Groq STT failed: ${response.status}`);
+        const code = result.code || 'STT_TRANSCRIPTION_FAILED';
+        this.callbacks.onError(code, result.error || ('Groq Whisper returned HTTP ' + response.status + '.'));
+        if (code === 'STT_CONFIG_MISSING' || response.status === 401 || response.status === 403) {
+          this.stop();
+        } else if (this.running && this.continuous && !this.suspended && sessionId === this.session) {
+          this.scheduleRestart(sessionId);
+        }
+        return;
       }
 
-      const data = await response.json() as { text: string };
-      return data.text;
+      if (sessionId !== this.session || !this.running || this.suspended) return;
+      const transcript = (result.text || '').trim();
+      if (transcript) {
+        this.callbacks.onInterim(transcript);
+        this.callbacks.onFinal(transcript, performance.now());
+      } else if (this.running && this.continuous && !this.suspended) {
+        this.scheduleRestart(sessionId);
+      } else {
+        this.running = false;
+      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Groq transcription failed';
-      this.callbacks.onError('GROQ_STT_FAILED', msg);
-      throw err;
+      if (sessionId !== this.session || !this.running) return;
+      this.callbacks.onError(
+        'STT_NETWORK',
+        err instanceof Error ? err.message : 'Unable to reach Groq Whisper.'
+      );
+      if (this.continuous && !this.suspended) {
+        this.scheduleRestart(sessionId);
+      } else {
+        this.running = false;
+      }
     }
+  }
+
+  suspendForPlayback(): void {
+    this.suspended = true;
+    this.session += 1;
+    this.discardCurrent = true;
+    if (this.recorder && this.recorder.state !== 'inactive') {
+      try {
+        this.recorder.stop();
+      } catch {
+        this.releaseCapture(this.recorder);
+      }
+    } else {
+      this.releaseCapture(this.recorder);
+    }
+    this.callbacks.onListeningChange(false);
+  }
+
+  resumeAfterPlayback(): void {
+    if (!this.running) return;
+    this.suspended = false;
+    if (this.recorder) return;
+    void this.startRecording().catch((err) => {
+      this.callbacks.onError(
+        'MIC_UNAVAILABLE',
+        err instanceof Error ? err.message : 'Unable to resume microphone recording.'
+      );
+      this.stop();
+    });
+  }
+
+  stop(notify = true): void {
+    this.running = false;
+    this.continuous = false;
+    this.suspended = true;
+    this.session += 1;
+    this.discardCurrent = true;
+    if (this.recorder && this.recorder.state !== 'inactive') {
+      try {
+        this.recorder.stop();
+      } catch {
+        this.releaseCapture(this.recorder);
+      }
+    } else {
+      this.releaseCapture(this.recorder);
+    }
+    if (notify) this.callbacks.onListeningChange(false);
   }
 }

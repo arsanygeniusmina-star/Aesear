@@ -1,4 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { requireVerifiedUser } from '../../src/server/requestAuth.ts';
+
+export const config = { maxDuration: 30 };
 import {
   synthesizeWithFishAudio,
 } from '@src/server/ttsService';
@@ -7,6 +10,16 @@ import { VOICE_ORDER } from '@src/core/commands';
 import type { VoiceProfileId, VoiceProfile } from '@src/core/types';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const authenticatedUid = await requireVerifiedUser(req.headers.authorization, res, {
+    scope: 'tts',
+    maxRequests: 40,
+  });
+  if (!authenticatedUid) return;
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    res.status(405).json({ error: 'Method not allowed.' });
+    return;
+  }
   const { text, voiceId, voiceProfile, fishAudioModel, speed, volume } = req.body as {
     text?: string;
     voiceId?: VoiceProfileId;
@@ -16,8 +29,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     volume?: number;
   };
 
-  if (!text || !text.trim()) {
+  if (typeof text !== 'string' || !text.trim()) {
     res.status(400).json({ error: 'Text is required for speech synthesis.' });
+    return;
+  }
+  if (text.length > 4000) {
+    res.status(413).json({ error: 'Speech text is too long for one synthesis request.' });
     return;
   }
 
@@ -49,7 +66,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.status(code === 'TTS_SYNTHESIS_FAILED' ? 502 : 422).json({
       error: msg,
       code,
-      fallbackAvailable: true,
+      fallbackAvailable: false,
     });
   }
 }

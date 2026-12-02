@@ -39,7 +39,7 @@ interface CompanionViewProps {
   streamingReply: string;
   loopState: RobotLoopState;
   interimTranscript: string;
-  lastTtsEngine: 'fish_audio' | 'browser_speech' | 'none';
+  lastTtsEngine: 'fish_audio' | 'none';
   bluetoothLikelyConnected: boolean;
   micPermission: string;
   pipelineMetrics: PipelineMetrics | null;
@@ -409,11 +409,6 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
                   <>
                     <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse-glow" aria-hidden="true" />
                     Fish Audio S2.1
-                  </>
-                ) : lastTtsEngine === 'browser_speech' ? (
-                  <>
-                    <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden="true" />
-                    Browser Fallback
                   </>
                 ) : (
                   <>

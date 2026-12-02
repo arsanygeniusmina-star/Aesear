@@ -14,10 +14,8 @@ export const DEFAULT_VOICE_PROFILES: Record<VoiceProfileId, VoiceProfile> = {
     langCode: 'en-US',
     description:
       'Youthful, clear conversational American English male voice with crisp presence.',
-    provider: 'fish_audio',
     fishAudioReferenceId: '802e3bc2b27e49c2995d23ef70e6ac89',
     fishAudioModelTitle: 'Energetic Male · Fish Audio US',
-    browserVoiceHint: 'en-US male',
     speed: 1.0,
     pitch: 0.96,
     volume: 0.95,
@@ -31,10 +29,8 @@ export const DEFAULT_VOICE_PROFILES: Record<VoiceProfileId, VoiceProfile> = {
     langCode: 'en-GB',
     description:
       'Refined, calm, articulate British English male voice for companion and science dialogue.',
-    provider: 'fish_audio',
     fishAudioReferenceId: '65c0b8155c464a648161af8877404f11',
     fishAudioModelTitle: 'Brian British · Fish Audio UK',
-    browserVoiceHint: 'en-GB male',
     speed: 1.0,
     pitch: 0.95,
     volume: 0.95,
@@ -48,10 +44,8 @@ export const DEFAULT_VOICE_PROFILES: Record<VoiceProfileId, VoiceProfile> = {
     langCode: 'en-US',
     description:
       'Deep, resonant American English male voice with authoritative presence.',
-    provider: 'fish_audio',
     fishAudioReferenceId: '802e3bc2b27e49c2995d23ef70e6ac89',
     fishAudioModelTitle: 'Energetic Male · Fish Audio US',
-    browserVoiceHint: 'en-US male',
     speed: 1.0,
     pitch: 0.92,
     volume: 0.95,
@@ -65,10 +59,8 @@ export const DEFAULT_VOICE_PROFILES: Record<VoiceProfileId, VoiceProfile> = {
     langCode: 'en-GB',
     description:
       'Authoritative, distinguished British English male voice with gravitas.',
-    provider: 'fish_audio',
     fishAudioReferenceId: '65c0b8155c464a648161af8877404f11',
     fishAudioModelTitle: 'Brian British · Fish Audio UK',
-    browserVoiceHint: 'en-GB male',
     speed: 1.0,
     pitch: 0.9,
     volume: 0.95,

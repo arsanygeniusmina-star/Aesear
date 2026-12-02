@@ -2,6 +2,7 @@ import type { User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -57,10 +58,7 @@ function safeId(rawId?: string): string {
 }
 
 const DEFAULT_MODEL_BY_PROVIDER: Record<AIProviderId, string> = {
-  openrouter: 'openai/gpt-4o-mini',
-  nvidia: 'meta/llama-3.3-70b-instruct',
-  gemini: 'gemini-3.1-flash-lite',
-  groq: 'whisper-large-v3-turbo',
+  nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b',
 };
 
 export function buildDefaultSettings(defaultAiProvider: AIProviderId): AppSettings {
@@ -78,14 +76,13 @@ export function buildDefaultSettings(defaultAiProvider: AIProviderId): AppSettin
     masterVolume: 0.95,
     speechSpeed: 1.0,
     activeAiProvider: defaultAiProvider,
-    fishAudioModel: 's2.1-pro',
-    ttsFallbackEnabled: true,
+    fishAudioModel: 's2.1-pro-free',
   };
 }
 
 /**
  * Ensures the authenticated user's root profile, settings, 4 voice profiles,
- * 3 AI configs, and starter conversation exist in Firestore.
+ * one NVIDIA config, and starter conversation exist in Firestore.
  */
 export async function ensureUserSeeded(
   user: User,
@@ -129,6 +126,25 @@ export async function ensureUserSeeded(
       hasWrites = true;
     }
 
+    if (settingsSnap.exists()) {
+      const existingSettings = settingsSnap.data();
+      const settingsMigration: Record<string, unknown> = {};
+      if (existingSettings.activeAiProvider !== 'nvidia') {
+        settingsMigration.activeAiProvider = 'nvidia';
+      }
+      if (!existingSettings.fishAudioModel || existingSettings.fishAudioModel === 's2.1-pro') {
+        settingsMigration.fishAudioModel = 's2.1-pro-free';
+      }
+      if ('ttsFallbackEnabled' in existingSettings) {
+        settingsMigration.ttsFallbackEnabled = deleteField();
+      }
+      if (Object.keys(settingsMigration).length > 0) {
+        settingsMigration.updatedAt = serverTimestamp();
+        batch.update(settingsRef, settingsMigration);
+        hasWrites = true;
+      }
+    }
+
     // Ensure 4 voice profiles exist and backfill any unmapped Fish Audio IDs
     const voiceSnaps = await Promise.all(
       VOICE_ORDER.map((id) => getDoc(doc(db, 'users', uid, 'voiceProfiles', id)))
@@ -146,10 +162,8 @@ export async function ensureUserSeeded(
           accent: v.accent,
           langCode: v.langCode,
           description: v.description.slice(0, 300),
-          provider: v.provider,
           fishAudioReferenceId: v.fishAudioReferenceId.slice(0, 128),
           fishAudioModelTitle: v.fishAudioModelTitle.slice(0, 120),
-          browserVoiceHint: v.browserVoiceHint.slice(0, 120),
           speed: clamp(v.speed, 0.5, 2.0),
           pitch: clamp(v.pitch, 0.5, 2.0),
           volume: clamp(v.volume, 0.05, 1.2),
@@ -159,39 +173,66 @@ export async function ensureUserSeeded(
         hasWrites = true;
       } else {
         const existingData = snap.data();
-        if (!existingData.fishAudioReferenceId && v.fishAudioReferenceId) {
-          batch.update(doc(db, 'users', uid, 'voiceProfiles', id), {
-            provider: 'fish_audio',
-            fishAudioReferenceId: v.fishAudioReferenceId.slice(0, 128),
-            fishAudioModelTitle: v.fishAudioModelTitle.slice(0, 120),
-            updatedAt: serverTimestamp(),
-          });
+        const fishAudioReferenceId = String(
+          existingData.fishAudioReferenceId || v.fishAudioReferenceId
+        ).slice(0, 128);
+        const fishAudioModelTitle = String(
+          existingData.fishAudioModelTitle || v.fishAudioModelTitle
+        ).slice(0, 120);
+        const voiceMigration: Record<string, unknown> = {};
+        if (existingData.fishAudioReferenceId !== fishAudioReferenceId) {
+          voiceMigration.fishAudioReferenceId = fishAudioReferenceId;
+        }
+        if (existingData.fishAudioModelTitle !== fishAudioModelTitle) {
+          voiceMigration.fishAudioModelTitle = fishAudioModelTitle;
+        }
+        if ('provider' in existingData) voiceMigration.provider = deleteField();
+        if ('browserVoiceHint' in existingData) voiceMigration.browserVoiceHint = deleteField();
+        if (Object.keys(voiceMigration).length > 0) {
+          voiceMigration.updatedAt = serverTimestamp();
+          batch.update(doc(db, 'users', uid, 'voiceProfiles', id), voiceMigration);
           hasWrites = true;
         }
       }
     });
 
-    // Ensure 3 AI provider configs exist
-    const providers: AIProviderId[] = ['openrouter', 'nvidia', 'gemini'];
-    const aiSnaps = await Promise.all(
-      providers.map((p) => getDoc(doc(db, 'users', uid, 'aiConfigs', p)))
-    );
-    providers.forEach((p, idx) => {
-      if (!aiSnaps[idx].exists()) {
-        batch.set(doc(db, 'users', uid, 'aiConfigs', p), {
-          userId: uid,
-          provider: p,
-          model: DEFAULT_MODEL_BY_PROVIDER[p],
-          timeoutMs: 25000,
-          streaming: true,
-          temperature: 0.7,
-          maxTokens: 420,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+    // Keep one text-generation configuration and remove retired provider records.
+    const nvidiaRef = doc(db, 'users', uid, 'aiConfigs', 'nvidia');
+    const [nvidiaSnap, allAiConfigs] = await Promise.all([
+      getDoc(nvidiaRef),
+      getDocs(collection(db, 'users', uid, 'aiConfigs')),
+    ]);
+
+    allAiConfigs.docs.forEach((configDoc) => {
+      if (configDoc.id !== 'nvidia') {
+        batch.delete(configDoc.ref);
         hasWrites = true;
       }
     });
+
+    const modelConfig = {
+      model: DEFAULT_MODEL_BY_PROVIDER.nvidia,
+      timeoutMs: 60000,
+      streaming: true,
+      temperature: 1,
+      maxTokens: 2048,
+    };
+    if (!nvidiaSnap.exists()) {
+      batch.set(nvidiaRef, {
+        userId: uid,
+        provider: 'nvidia',
+        ...modelConfig,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      hasWrites = true;
+    } else {
+      batch.update(nvidiaRef, {
+        ...modelConfig,
+        updatedAt: serverTimestamp(),
+      });
+      hasWrites = true;
+    }
 
     // Ensure at least one conversation exists
     const convQuery = query(
@@ -252,9 +293,8 @@ export function subscribeUserWorkspace(
         cardboardEqEnabled: Boolean(d.cardboardEqEnabled),
         masterVolume: Number(d.masterVolume ?? 0.95),
         speechSpeed: Number(d.speechSpeed ?? 1.0),
-        activeAiProvider: d.activeAiProvider as AIProviderId,
-        fishAudioModel: String(d.fishAudioModel || 's2.1-pro'),
-        ttsFallbackEnabled: Boolean(d.ttsFallbackEnabled),
+        activeAiProvider: 'nvidia',
+        fishAudioModel: String(d.fishAudioModel || 's2.1-pro-free'),
       });
     },
     (err) => handleFirestoreError(err, OperationType.GET, `users/${uid}/settings/app`)
@@ -279,10 +319,8 @@ export function subscribeUserWorkspace(
           accent: d.accent as 'American English' | 'British English',
           langCode: d.langCode as 'en-US' | 'en-GB',
           description: String(d.description),
-          provider: d.provider as VoiceProfile['provider'],
           fishAudioReferenceId: String(d.fishAudioReferenceId ?? ''),
           fishAudioModelTitle: String(d.fishAudioModelTitle ?? ''),
-          browserVoiceHint: String(d.browserVoiceHint ?? ''),
           speed: Number(d.speed ?? 1.0),
           pitch: Number(d.pitch ?? 1.0),
           volume: Number(d.volume ?? 0.95),
@@ -307,8 +345,9 @@ export function subscribeUserWorkspace(
       const list: AIProviderConfig[] = [];
       snap.forEach((docSnap) => {
         const d = docSnap.data();
+        if (d.provider !== 'nvidia') return;
         list.push({
-          provider: d.provider as AIProviderId,
+          provider: 'nvidia',
           model: String(d.model),
           timeoutMs: Number(d.timeoutMs ?? 25000),
           streaming: Boolean(d.streaming),
@@ -464,7 +503,6 @@ export async function updateUserAppSettings(
   if (patch.speechSpeed !== undefined) sanitized.speechSpeed = clamp(patch.speechSpeed, 0.5, 2.0);
   if (patch.activeAiProvider !== undefined) sanitized.activeAiProvider = patch.activeAiProvider;
   if (patch.fishAudioModel !== undefined) sanitized.fishAudioModel = String(patch.fishAudioModel).slice(0, 64);
-  if (patch.ttsFallbackEnabled !== undefined) sanitized.ttsFallbackEnabled = Boolean(patch.ttsFallbackEnabled);
 
   try {
     await updateDoc(doc(db, 'users', uid, 'settings', 'app'), sanitized);
@@ -481,15 +519,11 @@ export async function updateUserVoiceProfile(
   const path = `users/${uid}/voiceProfiles/${voiceId}`;
   const sanitized: Record<string, unknown> = { updatedAt: serverTimestamp() };
 
-  if (patch.provider !== undefined) sanitized.provider = patch.provider;
   if (patch.fishAudioReferenceId !== undefined) {
     sanitized.fishAudioReferenceId = String(patch.fishAudioReferenceId).trim().slice(0, 128);
   }
   if (patch.fishAudioModelTitle !== undefined) {
     sanitized.fishAudioModelTitle = String(patch.fishAudioModelTitle).trim().slice(0, 120);
-  }
-  if (patch.browserVoiceHint !== undefined) {
-    sanitized.browserVoiceHint = String(patch.browserVoiceHint).trim().slice(0, 120);
   }
   if (patch.speed !== undefined) sanitized.speed = clamp(patch.speed, 0.5, 2.0);
   if (patch.pitch !== undefined) sanitized.pitch = clamp(patch.pitch, 0.5, 2.0);

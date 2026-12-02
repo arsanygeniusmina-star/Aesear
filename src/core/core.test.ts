@@ -38,11 +38,13 @@ test('buildSystemPrompt includes ARSEAR identity, creator Arsany, cardboard body
     now: new Date('2026-11-30T12:00:00.000Z'),
   });
 
-  assert.match(prompt, /Name: ARSEAR/);
-  assert.match(prompt, /Creator: Arsany/);
+  assert.match(prompt, /You are ARSEAR/);
+  assert.match(prompt, /built by Arsany/);
   assert.match(prompt, /cardboard/i);
   assert.match(prompt, /5 days old/);
   assert.match(prompt, /ACTIVE PERSONALITY: SCIENTIST/);
+  assert.match(prompt, /do not force every answer into one sentence/i);
+  assert.match(prompt, /NVIDIA NIM is the only language-model brain/i);
   assert.match(prompt, /User is interested in artificial intelligence/);
 });
 
@@ -64,12 +66,12 @@ test('parseSpokenCommand recognizes voice, personality, audio, and system comman
   assert.deepEqual(parseSpokenCommand('Change your voice to American woman'), {
     type: 'switch_voice',
     voiceId: 'american_female',
-    targetLabel: 'American Female',
+    targetLabel: 'American Male 2',
   });
   assert.deepEqual(parseSpokenCommand('Use voice four'), {
     type: 'switch_voice',
     voiceId: 'british_female',
-    targetLabel: 'British Female',
+    targetLabel: 'British Male 2',
   });
   assert.deepEqual(parseSpokenCommand('Change your voice'), { type: 'ask_which_voice' });
   assert.deepEqual(parseSpokenCommand('Return to your previous voice'), { type: 'previous_voice' });
@@ -141,7 +143,6 @@ test('memoryPipeline filters sensitive secrets, deduplicates, and retrieves rele
 test('all four default voice profiles ship with curated Fish Audio reference IDs', () => {
   for (const id of ['american_male', 'british_male', 'american_female', 'british_female'] as const) {
     const profile = DEFAULT_VOICE_PROFILES[id];
-    assert.equal(profile.provider, 'fish_audio');
     assert.match(profile.fishAudioReferenceId, /^[a-f0-9]{32}$/);
     assert.ok(profile.fishAudioModelTitle.length > 0);
   }

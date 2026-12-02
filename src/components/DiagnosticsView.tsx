@@ -3,11 +3,11 @@ import { motion } from 'motion/react';
 import { RefreshCw, Volume2, Mic, Trash2, CheckCircle2, AlertCircle, MicOff, Play } from 'lucide-react';
 import {
   inspectAudioHardware,
-  isWebSpeechRecognitionSupported,
+  isGroqWhisperSupported,
   requestExternalMicStream,
   type AudioDeviceSummary,
 } from '../services/sttService.ts';
-import { SpeechRecognitionController } from '../services/sttService.ts';
+import { GroqWhisperController } from '../services/sttService.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import type {
   AIProviderConfig,
@@ -21,6 +21,7 @@ interface DiagnosticsViewProps {
   activeVoice: VoiceProfile;
   aiProviders: AIProviderConfig[];
   fishAudioConfigured: boolean;
+  groqConfigured: boolean;
   dbBackend: string;
   dbHealthy: boolean;
   errorLogs: ErrorLogRecord[];
@@ -36,6 +37,7 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
   activeVoice,
   aiProviders,
   fishAudioConfigured,
+  groqConfigured,
   dbBackend,
   dbHealthy,
   errorLogs,
@@ -56,9 +58,9 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
   const [scanning, setScanning] = useState(false);
   const [sttTesting, setSttTesting] = useState(false);
   const [sttResult, setSttResult] = useState<{ text: string; isFinal: boolean } | null>(null);
-  const sttControllerRef = useRef<SpeechRecognitionController | null>(null);
+  const sttControllerRef = useRef<GroqWhisperController | null>(null);
 
-  const sttSupported = isWebSpeechRecognitionSupported();
+  const sttSupported = isGroqWhisperSupported();
   const activeAi = aiProviders.find((p) => p.provider === settings.activeAiProvider);
 
   const scanDevices = async () => {
@@ -90,7 +92,7 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
 
   const handleSttTest = () => {
     if (!sttSupported) {
-      setDiagMessage('Web Speech API not supported in this browser.');
+      setDiagMessage('Groq Whisper voice capture is not supported in this browser.');
       return;
     }
     if (sttTesting) {
@@ -106,7 +108,7 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
     setSttResult(null);
     setDiagMessage('STT test started — speak now...');
 
-    const controller = new SpeechRecognitionController({
+    const controller = new GroqWhisperController({
       onInterim: (text) => {
         setSttResult({ text, isFinal: false });
       },
@@ -116,9 +118,7 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
         setSttTesting(false);
       },
       onListeningChange: (listening) => {
-        if (!listening && sttTesting) {
-          setSttTesting(false);
-        }
+        setSttTesting(listening);
       },
       onError: (code, msg) => {
         setDiagMessage(`STT error (${code}): ${msg}`);
@@ -149,13 +149,13 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
     },
     {
       label: 'Speech Recognition (STT)',
-      value: sttSupported ? `Web Speech API Ready (${settings.sttLanguage})` : 'Unavailable — Text Fallback',
+      value: groqConfigured ? (sttSupported ? `Groq Whisper ready (${settings.sttLanguage})` : 'Microphone capture unavailable') : 'GROQ_API_KEY missing',
       icon: Mic,
-      status: sttSupported ? 'ok' : 'warn',
+      status: groqConfigured && sttSupported ? 'ok' : 'warn',
     },
     {
       label: 'Speech Output (TTS)',
-      value: `${activeVoice.label} · ${fishAudioConfigured && activeVoice.fishAudioReferenceId ? 'Fish Audio' : 'Browser Fallback'}`,
+      value: `${activeVoice.label} · ${fishAudioConfigured && activeVoice.fishAudioReferenceId ? 'Fish Audio' : 'Fish Audio key missing'}`,
       icon: Volume2,
       status: fishAudioConfigured ? 'ok' : 'warn',
     },
@@ -311,6 +311,7 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
             >
               <option value="en-US">English (US)</option>
               <option value="en-GB">English (UK)</option>
+              <option value="ar">Arabic</option>
             </select>
           </div>
         </motion.div>
@@ -441,7 +442,7 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
               initial={{ opacity: 0, x: -12 }}
               animate={{ opacity: 1, x: 0 }}
             >
-              · Pair the external Bluetooth speaker in Android Settings before placing the phone inside the cardboard body so Android routes all Web Audio & SpeechSynthesis output to Bluetooth.
+              · Pair the external Bluetooth speaker in Android Settings before placing the phone inside the cardboard body so Android routes Fish Audio playback to Bluetooth.
             </motion.li>
             <motion.li
               initial={{ opacity: 0, x: -12 }}

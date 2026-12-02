@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { getFirebaseAuthHeaders } from '../services/requestAuth.ts';
 import { motion } from 'motion/react';
 import {
   Play,
@@ -108,7 +109,8 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
     setCatalogError(null);
     try {
       const res = await fetch(
-        `/api/tts/fish/voices?q=${encodeURIComponent(fishQuery)}&language=en`
+        `/api/tts/fish/voices?q=${encodeURIComponent(fishQuery)}&language=en`,
+        { headers: await getFirebaseAuthHeaders() }
       );
       const data = (await res.json()) as {
         voices?: FishVoiceResult[];
@@ -129,7 +131,6 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
 
   const handleBindFishVoice = (voice: FishVoiceResult) => {
     onUpdateVoiceProfile(assignTargetId, {
-      provider: 'fish_audio',
       fishAudioReferenceId: voice.id,
       fishAudioModelTitle: voice.title,
     });
@@ -285,32 +286,6 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.18, type: 'spring', stiffness: 400, damping: 35 }}
           >
-            <label className="glass-surface pressable flex min-h-[46px] cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs">
-              <span className="font-medium text-slate-200">
-                Cardboard Clarity EQ
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.cardboardEqEnabled}
-                onChange={(e) =>
-                  onUpdateSettings({ cardboardEqEnabled: e.target.checked })
-                }
-                className="h-4 w-4 accent-cyan-400"
-              />
-            </label>
-            <label className="glass-surface pressable flex min-h-[46px] cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs">
-              <span className="font-medium text-slate-200">
-                Browser Speech Fallback
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.ttsFallbackEnabled}
-                onChange={(e) =>
-                  onUpdateSettings({ ttsFallbackEnabled: e.target.checked })
-                }
-                className="h-4 w-4 accent-cyan-400"
-              />
-            </label>
           </motion.div>
         </div>
 
@@ -385,25 +360,13 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                 {voice.description}
               </p>
 
-              {/* Provider & Fish Audio Reference ID Mapping */}
+              {/* Fixed text-to-speech provider: Fish Audio */}
               <div className="mt-4 space-y-3 border-t border-white/10 pt-3.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor={`provider-${voice.id}`} className="text-slate-400">
-                    TTS Provider
-                  </label>
-                  <select
-                    id={`provider-${voice.id}`}
-                    value={voice.provider}
-                    onChange={(e) =>
-                      onUpdateVoiceProfile(voice.id, {
-                        provider: e.target.value as VoiceProfile['provider'],
-                      })
-                    }
-                    className="glass-input min-h-[42px] rounded-xl px-3 py-1.5 text-xs text-slate-100"
-                  >
-                    <option value="fish_audio">Fish Audio (Preferred)</option>
-                    <option value="browser_speech">Browser SpeechSynthesis</option>
-                  </select>
+                  <span className="text-slate-400">TTS Provider</span>
+                  <span className="rounded-full bg-cyan-400/10 px-3 py-1.5 font-semibold text-cyan-200">
+                    Fish Audio
+                  </span>
                 </div>
 
                 <div>
@@ -419,7 +382,6 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
                         type="button"
                         onClick={() =>
                           onUpdateVoiceProfile(voice.id, {
-                            provider: 'fish_audio',
                             fishAudioReferenceId: curated.fishAudioReferenceId,
                             fishAudioModelTitle: curated.fishAudioModelTitle,
                           })}

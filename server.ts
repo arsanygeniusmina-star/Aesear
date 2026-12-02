@@ -14,11 +14,14 @@ import {
   listFishAudioVoices,
   synthesizeWithFishAudio,
 } from './src/server/ttsService.ts';
+import { transcribeWithGroq } from './src/server/groqService.ts';
+import { verifyFirebaseIdToken } from './src/server/requestAuth.ts';
 import {
   getDefaultPreferredProvider,
   getEffectiveAIKey,
   getServerAIKeySummaries,
   setServerSecret,
+  hasGroqApiKey,
 } from './src/server/secretStore.ts';
 import { buildSystemPrompt, ARSEAR_DEFAULT_CREATION_DATE } from './src/core/identity.ts';
 import { classifyPersonalityIntent } from './src/core/personality.ts';
@@ -63,14 +66,25 @@ function getFallbackSettings(): AppSettings {
     masterVolume: 0.95,
     speechSpeed: 1.0,
     activeAiProvider: getDefaultPreferredProvider(),
-    fishAudioModel: 's2.1-pro',
-    ttsFallbackEnabled: true,
+    fishAudioModel: 's2.1-pro-free',
   };
 }
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '7mb' }));
+
+  const requireVerifiedUser = async (
+    req: { headers: { authorization?: string | string[] } },
+    res: { status: (code: number) => { json: (body: unknown) => unknown } }
+  ): Promise<boolean> => {
+    const uid = await verifyFirebaseIdToken(req.headers.authorization);
+    if (!uid) {
+      res.status(401).json({ error: 'Sign-in required.', code: 'AUTH_REQUIRED' });
+      return false;
+    }
+    return true;
+  };
 
   // Server Health & Non-Secret Capabilities (User data lives in Firebase Firestore)
   app.get('/api/health', (_req, res) => {
@@ -79,12 +93,13 @@ async function startServer() {
       uptimeSec: Math.round(process.uptime()),
       dbBackend: 'firebase_firestore',
       fishAudioConfigured: hasFishAudioApiKey(),
-      aiKeySummaries: getServerAIKeySummaries(),
+      groqConfigured: hasGroqApiKey(),
       defaultProvider: getDefaultPreferredProvider(),
     });
   });
 
-  app.get('/api/server/status', (_req, res) => {
+  app.get('/api/server/status', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     res.json({
       dbBackend: 'firebase_firestore',
       fishAudioConfigured: hasFishAudioApiKey(),
@@ -95,7 +110,8 @@ async function startServer() {
   });
 
   // Server-Side Secret Configuration (Keys stay on server only; never stored in Firestore)
-  app.post('/api/tts/fish/key', (req, res) => {
+  app.post('/api/tts/fish/key', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const { apiKey } = req.body as { apiKey?: string };
     if (typeof apiKey !== 'string') {
       res.status(400).json({ error: 'apiKey must be a string' });
@@ -105,23 +121,63 @@ async function startServer() {
     res.json({ fishAudioConfigured: hasFishAudioApiKey() });
   });
 
-  app.post('/api/ai/providers/:provider/key', (req, res) => {
-    const provider = req.params.provider as AIProviderId;
-    if (!['openrouter', 'nvidia', 'gemini'].includes(provider)) {
-      res.status(400).json({ error: 'Unsupported AI provider.' });
+  app.post('/api/ai/providers/:provider/key', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
+    if (req.params.provider !== 'nvidia') {
+      res.status(404).json({ error: 'NVIDIA NIM is the only supported AI brain.' });
       return;
     }
     const { apiKey } = req.body as { apiKey?: string };
-    if (typeof apiKey !== 'string') {
-      res.status(400).json({ error: 'apiKey must be a string' });
+    if (typeof apiKey !== 'string' || !apiKey.trim()) {
+      res.status(400).json({ error: 'A non-empty NVIDIA API key is required.' });
       return;
     }
-    setServerSecret(provider, apiKey);
+    setServerSecret('nvidia', apiKey);
     res.json({ aiKeySummaries: getServerAIKeySummaries() });
+  });
+
+  app.post('/api/stt/groq/key', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
+    const { apiKey } = req.body as { apiKey?: string };
+    if (typeof apiKey !== 'string' || !apiKey.trim()) {
+      res.status(400).json({ error: 'A non-empty Groq API key is required.' });
+      return;
+    }
+    setServerSecret('groq', apiKey);
+    res.json({ groqConfigured: hasGroqApiKey() });
+  });
+
+  app.post('/api/stt/groq', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
+    const body = req.body as {
+      audio?: string; mimeType?: string; fileName?: string; language?: string; prompt?: string; model?: string;
+    };
+    if (!hasGroqApiKey()) {
+      res.status(503).json({ code: 'STT_CONFIG_MISSING', error: 'GROQ_API_KEY is not configured.' });
+      return;
+    }
+    if (!body.audio || typeof body.audio !== 'string') {
+      res.status(400).json({ code: 'AUDIO_REQUIRED', error: 'Audio is required.' });
+      return;
+    }
+    try {
+      res.json(await transcribeWithGroq({
+        audioBase64: body.audio,
+        mimeType: body.mimeType,
+        fileName: body.fileName,
+        language: body.language,
+        prompt: body.prompt,
+        model: body.model,
+      }));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Groq Whisper transcription failed.';
+      res.status(502).json({ code: 'STT_TRANSCRIPTION_FAILED', error: message });
+    }
   });
 
   // Fish Audio Live Voice Catalog
   app.get('/api/tts/fish/voices', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const query = typeof req.query.q === 'string' ? req.query.q : '';
     const language = typeof req.query.language === 'string' ? req.query.language : 'en';
     const result = await listFishAudioVoices({ query, language, pageSize: 20 });
@@ -130,6 +186,7 @@ async function startServer() {
 
   // Fish Audio TTS Synthesis
   app.post('/api/tts/synthesize', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const { text, voiceId, voiceProfile, fishAudioModel, speed, volume } = req.body as {
       text?: string;
       voiceId?: VoiceProfileId;
@@ -172,27 +229,24 @@ async function startServer() {
       res.status(code === 'TTS_SYNTHESIS_FAILED' ? 502 : 422).json({
         error: msg,
         code,
-        fallbackAvailable: true,
+        fallbackAvailable: false,
       });
     }
   });
 
   // AI Provider Connection Test
   app.post('/api/ai/test', async (req, res) => {
-    const { provider, providerConfig } = req.body as {
-      provider?: AIProviderId;
+    if (!(await requireVerifiedUser(req, res))) return;
+    const { providerConfig } = req.body as {
       providerConfig?: Partial<AIProviderConfig>;
     };
-    const targetProvider: AIProviderId =
-      provider && ['openrouter', 'nvidia', 'gemini'].includes(provider)
-        ? provider
-        : getDefaultPreferredProvider();
-    const result = await testAIProviderConnection(targetProvider, providerConfig);
-    res.json(result);
+    const result = await testAIProviderConnection('nvidia', providerConfig);
+    res.status(result.ok ? 200 : 502).json(result);
   });
 
   // Future Hardware Expansion Hook (e.g., ESP32 / Serial / Servo bridge)
-  app.post('/api/hardware/hook', (req, res) => {
+  app.post('/api/hardware/hook', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const { event, payload } = req.body as { event?: string; payload?: unknown };
     res.json({
       accepted: true,
@@ -205,6 +259,7 @@ async function startServer() {
 
   // Stateless Streaming Voice/Text Pipeline (Firestore holds all user data client-side)
   app.post('/api/chat/stream', async (req, res) => {
+    if (!(await requireVerifiedUser(req, res))) return;
     const {
       conversationId,
       userText,
@@ -423,7 +478,6 @@ async function startServer() {
       memories: relevantMemories,
       conversationSummary: summary,
     });
-
     const recentHistory = allWithCurrent
       .slice(-8)
       .filter((m) => m.role === 'user' || m.role === 'assistant')
@@ -460,11 +514,11 @@ async function startServer() {
     });
 
     // 5. Check AI provider availability & stream response
-    const activeProvider = nextSettings.activeAiProvider;
-    const { apiKey } = getEffectiveAIKey(activeProvider);
+    const activeProvider = 'nvidia' as const;
+    const { apiKey } = getEffectiveAIKey('nvidia');
 
     if (!apiKey) {
-      const errMsg = `No API key configured for ${activeProvider.toUpperCase()}. Open AI Brain settings to configure OpenRouter, NVIDIA, or Gemini credentials.`;
+      const errMsg = 'NVIDIA_API_KEY is missing. Add it to the server environment variables.';
       sendEvent('error', {
         code: 'AI_KEY_MISSING',
         message: errMsg,

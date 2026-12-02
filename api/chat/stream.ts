@@ -1,4 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { requireVerifiedUser } from '../../src/server/requestAuth.ts';
+
+export const config = { maxDuration: 60 };
 import {
   streamAIResponse,
 } from '../../src/server/aiService.ts';
@@ -43,12 +46,16 @@ function getFallbackSettings(): AppSettings {
     masterVolume: 0.95,
     speechSpeed: 1.0,
     activeAiProvider: getDefaultPreferredProvider(),
-    fishAudioModel: 's2.1-pro',
-    ttsFallbackEnabled: true,
+    fishAudioModel: 's2.1-pro-free',
   };
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const authenticatedUid = await requireVerifiedUser(req.headers.authorization, res, {
+    scope: 'chat',
+    maxRequests: 24,
+  });
+  if (!authenticatedUid) return;
   const {
     conversationId,
     userText,
@@ -69,8 +76,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     aiConfig?: Partial<AIProviderConfig>;
   };
 
-  if (!conversationId || !userText || !userText.trim()) {
+  if (typeof conversationId !== 'string' || !conversationId.trim() || conversationId.length > 160 || typeof userText !== 'string' || !userText.trim()) {
     res.status(400).json({ error: 'conversationId and userText are required.' });
+    return;
+  }
+
+  if (userText.length > 8000) {
+    res.status(413).json({ error: 'Message is too long. Keep each message under 8,000 characters.' });
     return;
   }
 
@@ -87,13 +99,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const settings: AppSettings = { ...getFallbackSettings(), ...(rawSettings ?? {}) };
   const voiceList: VoiceProfile[] =
     Array.isArray(rawVoices) && rawVoices.length > 0
-      ? rawVoices
+      ? rawVoices.slice(0, 4)
       : Object.values(DEFAULT_VOICE_PROFILES);
   const getVoice = (id: VoiceProfileId): VoiceProfile =>
     voiceList.find((v) => v.id === id) ?? DEFAULT_VOICE_PROFILES[id] ?? DEFAULT_VOICE_PROFILES.american_male;
 
-  const existingMemories: MemoryRecord[] = Array.isArray(rawMemories) ? rawMemories : [];
-  const existingMessages: MessageRecord[] = Array.isArray(rawMessages) ? rawMessages : [];
+  const existingMemories: MemoryRecord[] = Array.isArray(rawMemories) ? rawMemories.slice(0, 40) : [];
+  const existingMessages: MessageRecord[] = Array.isArray(rawMessages) ? rawMessages.slice(-24) : [];
 
   // 1. Check dedicated spoken instruction / command parser first
   const command = parseSpokenCommand(cleanInput);
@@ -105,14 +117,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (command.type === 'switch_voice') {
       const targetProfile = getVoice(command.voiceId);
-      settingsPatch = {
-        previousVoiceId: settings.activeVoiceId,
+      settingsPatch = {        previousVoiceId: settings.activeVoiceId,
         activeVoiceId: command.voiceId,
       };
       replyText = `Certainly! I've changed my voice to ${targetProfile.label}.`;
       actionMeta = { ...actionMeta, voiceId: command.voiceId };
-    } else if (command.type === 'previous_voice') {
-      const prevProfile = getVoice(settings.previousVoiceId);
+    } else if (command.type === 'previous_voice') {      const prevProfile = getVoice(settings.previousVoiceId);
       settingsPatch = {
         previousVoiceId: settings.activeVoiceId,
         activeVoiceId: settings.previousVoiceId,
@@ -226,13 +236,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           action: 'update',
           existingId: decision.existingId,
           category: candidate.category,
-          content: candidate.content,
-          importance: candidate.importance,
+          content: candidate.content,          importance: candidate.importance,
         });
       }
     }
   }
-
   // 3. Personality Classification (Friend vs Scientist)
   const resolvedPersonality = classifyPersonalityIntent(
     cleanInput,
@@ -304,11 +312,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   });
 
   // 5. Check AI provider availability & stream response
-  const activeProvider = nextSettings.activeAiProvider;
+  const activeProvider = 'nvidia' as const;
   const { apiKey } = getEffectiveAIKey(activeProvider);
 
   if (!apiKey) {
-    const errMsg = `No API key configured for ${activeProvider.toUpperCase()}. Open AI Brain settings to configure OpenRouter, NVIDIA, or Gemini credentials.`;
+    const errMsg = 'NVIDIA_API_KEY is missing. Add it to the server environment variables.';
     sendEvent('error', {
       code: 'AI_KEY_MISSING',
       message: errMsg,
@@ -351,8 +359,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           sendEvent('done', {
             assistantContent: textToSave,
             spokenContent: spoken,
-            personalityUsed: resolvedPersonality,
-            voiceUsed: nextSettings.activeVoiceId,
+            personalityUsed: resolvedPersonality,            voiceUsed: nextSettings.activeVoiceId,
             settings: nextSettings,
             settingsPatch,
             latencyMs: totalMs,
