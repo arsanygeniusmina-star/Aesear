@@ -192,12 +192,8 @@ export class SpeechRecognitionController {
     this.keepAlive = continuousHandsFree;
     this.suspended = false;
     
-    // On mobile, ensure we have user gesture before starting
-    if (isMobileDevice()) {
-      // Small delay to ensure gesture is registered
-      await new Promise(r => setTimeout(r, 100));
-    }
-    
+    // Start immediately: Android Chrome requires SpeechRecognition.start()
+    // to run during the original user activation from the microphone tap.
     this.startEngine();
     return true;
   }
