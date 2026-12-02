@@ -26,6 +26,7 @@ export const PROVIDER_MODELS: Record<AIProviderId, ModelCatalogItem[]> = {
     { id: 'undi95/toppy-m-7b:free', label: 'Toppy M 7B (Free)', contextWindow: '32k' },
     { id: 'gryphe/mythomist-7b:free', label: 'Mythomist 7B (Free, Creative)', contextWindow: '32k' },
     { id: 'cognitivecomputations/dolphin-2.9.2-mistral-7b:free', label: 'Dolphin 2.9 Mistral 7B (Free)', contextWindow: '32k' },
+    { id: 'baidu/ernie-5.5-flash-preview:free', label: 'ERNIE 5.5 Flash (Free, Chinese/English)', contextWindow: '128k' },
     
     // === LOW-COST / HIGH-VALUE MODELS ===
     { id: 'openai/gpt-4o-mini', label: 'OpenAI GPT-4o Mini (Fast Voice)', contextWindow: '128k' },
