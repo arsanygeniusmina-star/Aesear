@@ -11,7 +11,6 @@ import {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!consumeRateLimit(req, res, 'status', 60, 60_000)) return;
   res.json({
-    dbBackend: 'firebase_firestore',
     defaultProvider: getDefaultPreferredProvider(),
     modelCatalog: PROVIDER_MODELS,
     aiKeySummaries: getServerAIKeySummaries(),
