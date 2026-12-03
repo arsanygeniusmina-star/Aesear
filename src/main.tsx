@@ -1,6 +1,5 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
-import { FirebaseErrorBoundary } from './firebase/errors.tsx';
 import './index.css';
 
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
@@ -13,8 +12,4 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   });
 }
 
-createRoot(document.getElementById('root')!).render(
-  <FirebaseErrorBoundary>
-    <App />
-  </FirebaseErrorBoundary>
-);
+createRoot(document.getElementById('root')!).render(<App />);
