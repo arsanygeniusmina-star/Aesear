@@ -1,12 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuthenticatedUser } from '../../src/server/requestAuth.ts';
+import { consumeRateLimit } from '../../src/server/rateLimit.ts';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authenticatedUid = await requireAuthenticatedUser(req.headers.authorization, res, {
-    scope: 'hardware-hook',
-    maxRequests: 20,
-  });
-  if (!authenticatedUid) return;
+  if (!consumeRateLimit(req, res, 'hardware-hook', 20, 60_000)) return;
   const { event, payload } = req.body as { event?: string; payload?: unknown };
   res.json({
     accepted: true,

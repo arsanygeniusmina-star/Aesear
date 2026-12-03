@@ -6,8 +6,6 @@ import type { MemoryCategory, MemoryRecord } from '../core/types.ts';
 interface MemoryViewProps {
   memories: MemoryRecord[];
   automaticMemoryEnabled: boolean;
-  dbBackend: string;
-  dbHealthy: boolean;
   onToggleAutoMemory: (enabled: boolean) => void;
   onAddMemory: (category: MemoryCategory, content: string) => Promise<void>;
   onUpdateMemory: (id: string, category: MemoryCategory, content: string) => Promise<void>;
@@ -29,8 +27,6 @@ import { Heart, Zap } from 'lucide-react';
 export const MemoryView: React.FC<MemoryViewProps> = ({
   memories,
   automaticMemoryEnabled,
-  dbBackend,
-  dbHealthy,
   onToggleAutoMemory,
   onAddMemory,
   onUpdateMemory,
@@ -93,7 +89,7 @@ export const MemoryView: React.FC<MemoryViewProps> = ({
               Adaptive Long-Term Memory
             </h1>
             <p className="mt-1 text-xs text-slate-400">
-              {dbBackend} · {dbHealthy ? 'Connected' : 'Unavailable'} · {memories.length} stored facts
+              Saved on this device · {memories.length} stored facts
             </p>
           </div>
 

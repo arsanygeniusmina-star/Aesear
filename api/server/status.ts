@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuthenticatedUser } from '../../src/server/requestAuth.ts';
+import { consumeRateLimit } from '../../src/server/rateLimit.ts';
 import { PROVIDER_MODELS } from '../../src/server/aiService.ts';
 import { hasFishAudioApiKey } from '../../src/server/ttsService.ts';
 import {
@@ -9,11 +9,7 @@ import {
 } from '../../src/server/secretStore.ts';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authenticatedUid = await requireAuthenticatedUser(req.headers.authorization, res, {
-    scope: 'status',
-    maxRequests: 60,
-  });
-  if (!authenticatedUid) return;
+  if (!consumeRateLimit(req, res, 'status', 60, 60_000)) return;
   res.json({
     dbBackend: 'firebase_firestore',
     defaultProvider: getDefaultPreferredProvider(),

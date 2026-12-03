@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuthenticatedUser } from '../../src/server/requestAuth.ts';
+import { consumeRateLimit } from '../../src/server/rateLimit.ts';
 
 export const config = { maxDuration: 30 };
 import {
@@ -10,11 +10,7 @@ import { VOICE_ORDER } from '@src/core/commands';
 import type { VoiceProfileId, VoiceProfile } from '@src/core/types';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authenticatedUid = await requireAuthenticatedUser(req.headers.authorization, res, {
-    scope: 'tts',
-    maxRequests: 40,
-  });
-  if (!authenticatedUid) return;
+  if (!consumeRateLimit(req, res, 'tts', 40, 60_000)) return;
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     res.status(405).json({ error: 'Method not allowed.' });

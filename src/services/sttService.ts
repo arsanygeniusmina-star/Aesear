@@ -1,4 +1,3 @@
-import { getFirebaseAuthHeaders } from './requestAuth.ts';
 
 export interface AudioDeviceSummary {
   microphones: Array<{ deviceId: string; label: string }>;
@@ -365,7 +364,7 @@ export class GroqWhisperController {
 
       const response = await fetch('/api/stt/groq', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           audio,
           mimeType: blob.type || 'audio/webm',

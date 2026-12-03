@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { hasGroqApiKey } from '../../src/server/secretStore.ts';
 import { transcribeWithGroq } from '../../src/server/groqService.ts';
-import { requireAuthenticatedUser } from '../../src/server/requestAuth.ts';
+import { consumeRateLimit } from '../../src/server/rateLimit.ts';
 
 export const config = {
   api: { bodyParser: { sizeLimit: '4mb' } },
@@ -9,11 +9,7 @@ export const config = {
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authenticatedUid = await requireAuthenticatedUser(req.headers.authorization, res, {
-    scope: 'stt',
-    maxRequests: 30,
-  });
-  if (!authenticatedUid) return;
+  if (!consumeRateLimit(req, res, 'stt', 30, 60_000)) return;
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     res.status(405).json({ code: 'METHOD_NOT_ALLOWED', error: 'Method not allowed.' });

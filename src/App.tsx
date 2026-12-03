@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   AudioLines,
   Brain,
   Check,
-  Database,
+  BookOpen,
   LayoutGrid,
   Mic,
   Sliders,
@@ -25,27 +24,25 @@ import {
   type AudioDeviceSummary,
 } from './services/sttService.ts';
 import { audioPlayer } from './services/audioPlayerService.ts';
-import { getFirebaseAuthHeaders } from './services/requestAuth.ts';
 import { DEFAULT_VOICE_PROFILES } from './core/commands.ts';
-import { auth, testConnection } from './firebase/config.ts';
 import {
-  addUserErrorLog,
-  addUserMessage,
+  addLocalErrorLog,
+  addLocalMessage,
   buildDefaultSettings,
-  clearAllUserMemories,
-  clearUserErrorLogs,
-  createUserConversation,
-  createUserMemory,
-  deleteUserConversation,
-  deleteUserMemory,
-  ensureUserSeeded,
-  subscribeConversationMessages,
-  subscribeUserWorkspace,
-  updateUserAIConfig,
-  updateUserAppSettings,
-  updateUserMemory,
-  updateUserVoiceProfile,
-} from './firebase/firestoreService.ts';
+  clearAllLocalMemories,
+  clearLocalErrorLogs,
+  createLocalConversation,
+  createLocalMemory,
+  deleteLocalConversation,
+  deleteLocalMemory,
+  initializeLocalWorkspace,
+  subscribeLocalMessages,
+  subscribeLocalWorkspace,
+  updateLocalAIConfig,
+  updateLocalAppSettings,
+  updateLocalMemory,
+  updateLocalVoiceProfile,
+} from './services/localWorkspaceService.ts';
 import type {
   ActivePersonality,
   AIProviderConfig,
@@ -76,7 +73,6 @@ interface ModelCatalogItem {
 }
 
 interface ServerStatusPayload {
-  dbBackend: string;
   fishAudioConfigured: boolean;
   aiKeySummaries: Record<
     AIProviderId,
@@ -95,7 +91,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'companion', label: 'Companion', shortLabel: 'Voice', icon: Mic },
   { id: 'voices', label: 'Voices', shortLabel: 'Voices', icon: AudioLines },
-  { id: 'memory', label: 'Memory', shortLabel: 'Memory', icon: Database },
+  { id: 'memory', label: 'Memory', shortLabel: 'Memory', icon: BookOpen },
   { id: 'ai', label: 'AI Brain', shortLabel: 'AI', icon: Brain },
   { id: 'personality', label: 'Personality', shortLabel: 'Persona', icon: Sliders },
   { id: 'diagnostics', label: 'Diagnostics', shortLabel: 'Diag', icon: Activity },
@@ -105,13 +101,12 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('companion');
   const [quickHubOpen, setQuickHubOpen] = useState(false);
 
-  // Firebase Auth & Seeding State
-  const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
-  const [workspaceReady, setWorkspaceReady] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Local, device-scoped workspace. No accounts or authentication are used.
+  const [appReady, setAppReady] = useState(false);
+  const [user] = useState<{ uid: string }>({ uid: 'local-device' });
+  const [localWorkspaceReady, setLocalWorkspaceReady] = useState(false);
 
-  // Firestore-backed Workspace State
+  // Browser-local workspace state
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [voiceProfiles, setVoiceProfiles] = useState<VoiceProfile[]>(
     Object.values(DEFAULT_VOICE_PROFILES)
@@ -123,7 +118,7 @@ export default function App() {
   const [memories, setMemories] = useState<MemoryRecord[]>([]);
   const [errorLogs, setErrorLogs] = useState<ErrorLogRecord[]>([]);
 
-  // Server Capabilities & Key Summaries (never stored in Firestore)
+  // Server Capabilities & Key Summaries (keys remain server-side)
   const [modelCatalog, setModelCatalog] = useState<
     Record<AIProviderId, ModelCatalogItem[]>
   >({ nvidia: [] });
@@ -132,7 +127,6 @@ export default function App() {
   >({ nvidia: { hasEnvKey: false, hasSavedKey: false, maskedKey: '' } });
   const [fishAudioConfigured, setFishAudioConfigured] = useState(false);
   const [groqConfigured, setGroqConfigured] = useState(false);
-  const [dbHealthy, setDbHealthy] = useState(true);
 
   // Voice & Audio State
   const [loopState, setLoopState] = useState<RobotLoopState>('idle');
@@ -152,7 +146,7 @@ export default function App() {
   });
 
   const sttRef = useRef<GroqWhisperController | null>(null);
-  const userRef = useRef<User | null>(null);
+  const userRef = useRef<{ uid: string } | null>(null);
   const settingsRef = useRef<AppSettings | null>(null);
   const voiceProfilesRef = useRef<VoiceProfile[]>(voiceProfiles);
   const aiProvidersRef = useRef<AIProviderConfig[]>([]);
@@ -215,7 +209,7 @@ export default function App() {
 
   const refreshServerStatus = useCallback(async (): Promise<ServerStatusPayload | null> => {
     try {
-      const res = await fetch('/api/server/status', { headers: await getFirebaseAuthHeaders() });
+      const res = await fetch('/api/server/status');
       if (!res.ok) return null;
       const data = (await res.json()) as ServerStatusPayload;
       setFishAudioConfigured(data.fishAudioConfigured);
@@ -228,189 +222,77 @@ export default function App() {
     }
   }, []);
 
-  // Listen for Firebase Auth state & test Firestore connectivity
+  // Initialize ARSEAR directly from browser-local storage. No account or database request is made.
   useEffect(() => {
-    void refreshServerStatus();
-    void inspectAudioHardware().then(setHardwareSummary);
-    void testConnection().then((res) => setDbHealthy(res.ok));
-
-    if (
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('__inspect') === 'workspace'
-    ) {
-      const now = new Date().toISOString();
-      setAuthReady(true);
-      setWorkspaceReady(true);
-      setSettings(buildDefaultSettings('nvidia'));
-      setConversations([
-        {
-          id: 'inspect-conv-1',
-          userId: 'inspect-user',
-          title: 'Workshop Build Check',
-          summary: 'Verifying Fish Audio and mobile glassmorphism',
-          createdAt: now,
-          updatedAt: now,
-          messageCount: 2,
-        },
-      ]);
-      setActiveConversationId('inspect-conv-1');
-      setMessages([
-        {
-          id: 'm1',
-          conversationId: 'inspect-conv-1',
-          role: 'user',
-          content: 'Hey ARSEAR, introduce yourself with your curated American voice.',
-          createdAt: now,
-          personalityUsed: 'friend',
-        },
-        {
-          id: 'm2',
-          conversationId: 'inspect-conv-1',
-          role: 'assistant',
-          content: 'Hey Arsany! Ready on my Android brain and cardboard chassis with crisp Fish Audio speech. Ask me anything or switch accents from the thumb strip below.',
-          createdAt: now,
-          personalityUsed: 'friend',
-          voiceUsed: 'american_male',
-        },
-      ]);
-      setMemories([
-        {
-          id: 'mem1',
-          userId: 'inspect-user',
-          content: 'Arsany built ARSEAR with a cardboard body and an Android smartphone brain.',
-          category: 'context',
-          importance: 5,
-          createdAt: now,
-          updatedAt: now,
-          sourceConversationId: null,
-        },
-      ]);
-      return;
-    }
-
     let cancelled = false;
-    let startingGuestSession = false;
 
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+    const initialize = async () => {
+      const [serverStatus, audioSummary] = await Promise.all([
+        refreshServerStatus(),
+        inspectAudioHardware().catch(() => ({
+          microphones: [],
+          speakers: [],
+          bluetoothLikelyConnected: false,
+          permissionState: 'unknown' as const,
+        })),
+      ]);
+
+      await initializeLocalWorkspace(user.uid, serverStatus?.defaultProvider ?? 'nvidia');
       if (cancelled) return;
-      if (nextUser) {
-        setUser(nextUser);
-        setAuthReady(true);
-        return;
-      }
-      if (startingGuestSession) return;
 
-      startingGuestSession = true;
-      try {
-        // Existing sessions remain active. New visitors receive a private,
-        // device-scoped anonymous Firebase identity without a sign-in screen.
-        const credential = await signInAnonymously(auth);
-        if (!cancelled) setUser(credential.user);
-      } catch (err) {
-        if (!cancelled) {
-          const detail = err instanceof Error ? err.message : 'Unknown Firebase error.';
-          setLoadError(
-            'ARSEAR could not start guest mode. Enable Anonymous sign-in in Firebase Authentication, then reload. ' +
-            detail
-          );
-          setSettings(buildDefaultSettings('nvidia'));
-          setWorkspaceReady(true);
-        }
-      } finally {
-        if (!cancelled) setAuthReady(true);
-      }
+      setHardwareSummary(audioSummary);
+      setAppReady(true);
+      setLocalWorkspaceReady(true);
+    };
+
+    void initialize().catch((err) => {
+      if (cancelled) return;
+      setLastError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to initialize ARSEAR local workspace.'
+      );
+      setSettings(buildDefaultSettings('nvidia'));
+      setAppReady(true);
+      setLocalWorkspaceReady(true);
     });
 
     return () => {
       cancelled = true;
-      unsub();
     };
-  }, [refreshServerStatus]);
+  }, [refreshServerStatus, user.uid]);
 
-  // Seed user & subscribe to Firestore ONLY after authenticated user is confirmed
+  // Subscribe to browser-local settings and collections.
   useEffect(() => {
-    if (!authReady || !user) return;
-    let cancelled = false;
-    let unsubWorkspace: (() => void) | null = null;
+    if (!appReady) return;
 
-    const initWorkspace = async () => {
-      try {
-        setLoadError(null);
-        const serverStatus = await refreshServerStatus();
-        const defaultProvider = serverStatus?.defaultProvider ?? 'nvidia';
-        if (!settingsRef.current) {
-          setSettings(buildDefaultSettings(defaultProvider));
-        }
-
-        await ensureUserSeeded(user, defaultProvider);
-        if (cancelled) return;
-
-        unsubWorkspace = subscribeUserWorkspace(user.uid, {
-          onSettings: (nextSettings) => {
-            setSettings(nextSettings);
-            try {
-              localStorage.setItem(
-                'arsear_offline_snapshot',
-                JSON.stringify({
-                  settings: nextSettings,
-                  updatedAt: new Date().toISOString(),
-                })
-              );
-            } catch {
-              // ignore storage quota errors
-            }
-          },
-          onVoiceProfiles: (nextVoices) => setVoiceProfiles(nextVoices),
-          onAIConfigs: (nextConfigs) => setRawAiConfigs(nextConfigs),
-          onConversations: (nextConvs) => {
-            setConversations(nextConvs);
-            setActiveConversationId((prevId) => {
-              if (prevId && nextConvs.some((c) => c.id === prevId)) {
-                return prevId;
-              }
-              return nextConvs[0]?.id ?? '';
-            });
-          },
-          onMemories: (nextMemories) => setMemories(nextMemories),
-          onErrorLogs: (nextLogs) => setErrorLogs(nextLogs),
+    return subscribeLocalWorkspace(user.uid, {
+      onSettings: setSettings,
+      onVoiceProfiles: setVoiceProfiles,
+      onAIConfigs: setRawAiConfigs,
+      onConversations: (nextConvs) => {
+        setConversations(nextConvs);
+        setActiveConversationId((prevId) => {
+          if (prevId && nextConvs.some((conversation) => conversation.id === prevId)) {
+            return prevId;
+          }
+          return nextConvs[0]?.id ?? '';
         });
+      },
+      onMemories: setMemories,
+      onErrorLogs: setErrorLogs,
+    });
+  }, [appReady, user.uid]);
 
-        setDbHealthy(true);
-        setWorkspaceReady(true);
-      } catch (err) {
-        if (cancelled) return;
-        setDbHealthy(false);
-        setLoadError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to initialize Firebase Firestore workspace.'
-        );
-        setWorkspaceReady(true);
-      }
-    };
-
-    void initWorkspace();
-
-    return () => {
-      cancelled = true;
-      unsubWorkspace?.();
-    };
-  }, [authReady, user, refreshServerStatus]);
-
-  // Subscribe to messages for the active conversation
+  // Load the selected conversation from local storage and update it on local changes.
   useEffect(() => {
-    if (!user || !activeConversationId) {
+    if (!localWorkspaceReady || !activeConversationId) {
       setMessages([]);
       return;
     }
 
-    const unsub = subscribeConversationMessages(
-      user.uid,
-      activeConversationId,
-      setMessages
-    );
-    return () => unsub();
-  }, [user, activeConversationId]);
+    return subscribeLocalMessages(user.uid, activeConversationId, setMessages);
+  }, [localWorkspaceReady, user.uid, activeConversationId]);
 
   const speakResponse = useCallback(
     async (
@@ -510,8 +392,8 @@ export default function App() {
         ? text.slice(0, 48) + (text.length > 48 ? '...' : '')
         : undefined;
 
-      // Persist user message immediately to Firestore
-      await addUserMessage(currentUser.uid, {
+      // Persist the user message immediately in local browser storage
+      await addLocalMessage(currentUser.uid, {
         conversationId: convId,
         role: 'user',
         content: text,
@@ -532,7 +414,7 @@ export default function App() {
 
         const res = await fetch('/api/chat/stream', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             conversationId: convId,
             userText: text,
@@ -584,7 +466,7 @@ export default function App() {
             if (currentEvent === 'meta') {
               const patch = (payload.settingsPatch ?? {}) as Partial<AppSettings>;
               if (Object.keys(patch).length > 0) {
-                void updateUserAppSettings(currentUser.uid, patch);
+                void updateLocalAppSettings(currentUser.uid, patch);
               }
               if (payload.settings) {
                 latestSettings = payload.settings as AppSettings;
@@ -605,14 +487,14 @@ export default function App() {
               if (Array.isArray(memOps) && memOps.length > 0) {
                 for (const op of memOps) {
                   if (op.action === 'create') {
-                    void createUserMemory(currentUser.uid, {
+                    void createLocalMemory(currentUser.uid, {
                       category: op.category,
                       content: op.content,
                       importance: op.importance,
                       sourceConversationId: convId,
                     });
                   } else if (op.action === 'update' && op.existingId) {
-                    void updateUserMemory(currentUser.uid, op.existingId, {
+                    void updateLocalMemory(currentUser.uid, op.existingId, {
                       content: op.content,
                       importance: op.importance,
                     });
@@ -636,7 +518,7 @@ export default function App() {
               if (handsFreeRef.current) {
                 sttRef.current?.resumeAfterPlayback();
               }
-              void addUserErrorLog(currentUser.uid, 'ai', 'error', msg);
+              void addLocalErrorLog(currentUser.uid, 'ai', 'error', msg);
             } else if (currentEvent === 'done') {
               const assistantContent = (payload.assistantContent as string) || '';
               const spokenContent =
@@ -660,7 +542,7 @@ export default function App() {
               setStreamingReply('');
 
               if (assistantContent.trim()) {
-                await addUserMessage(currentUser.uid, {
+                await addLocalMessage(currentUser.uid, {
                   conversationId: convId,
                   role: 'assistant',
                   content: assistantContent,
@@ -697,7 +579,7 @@ export default function App() {
         if (handsFreeRef.current) {
           sttRef.current?.resumeAfterPlayback();
         }
-        void addUserErrorLog(currentUser.uid, 'network', 'error', msg);
+        void addLocalErrorLog(currentUser.uid, 'network', 'error', msg);
       }
     },
     [speakResponse]
@@ -731,7 +613,7 @@ export default function App() {
           setLoopState('idle');
         }
         if (userRef.current) {
-          void addUserErrorLog(userRef.current.uid, 'stt', 'error', msg);
+          void addLocalErrorLog(userRef.current.uid, 'stt', 'error', msg);
         }
       },
     });
@@ -801,7 +683,7 @@ export default function App() {
     if (patch.masterVolume !== undefined) {
       audioPlayer.updateLiveVolume(patch.masterVolume);
     }
-    await updateUserAppSettings(user.uid, patch);
+    await updateLocalAppSettings(user.uid, patch);
   };
 
   const handleSelectVoice = async (voiceId: VoiceProfileId) => {
@@ -838,14 +720,14 @@ export default function App() {
     patch: Partial<VoiceProfile>
   ) => {
     if (!user) return;
-    await updateUserVoiceProfile(user.uid, id, patch);
+    await updateLocalVoiceProfile(user.uid, id, patch);
   };
 
   const handleResetVoicesToDefaults = async () => {
     if (!user) return;
     await Promise.all(
       Object.values(DEFAULT_VOICE_PROFILES).map((v) =>
-        updateUserVoiceProfile(user.uid, v.id, {
+        updateLocalVoiceProfile(user.uid, v.id, {
           fishAudioReferenceId: v.fishAudioReferenceId,
           fishAudioModelTitle: v.fishAudioModelTitle,
         })
@@ -856,7 +738,7 @@ export default function App() {
   const handleSaveFishApiKey = async (apiKey: string) => {
     const res = await fetch('/api/tts/fish/key', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ apiKey }),
     });
     const data = await res.json().catch(() => ({})) as { fishAudioConfigured?: boolean; error?: string };
@@ -867,7 +749,7 @@ export default function App() {
   const handleSaveGroqApiKey = async (apiKey: string) => {
     const res = await fetch('/api/stt/groq/key', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ apiKey }),
     });
     const data = await res.json().catch(() => ({})) as { groqConfigured?: boolean; error?: string };
@@ -877,7 +759,7 @@ export default function App() {
 
   const handleCreateConversation = async () => {
     if (!user) return;
-    const id = await createUserConversation(user.uid, 'New Conversation');
+    const id = await createLocalConversation(user.uid, 'New Conversation');
     setActiveConversationId(id);
   };
 
@@ -887,12 +769,12 @@ export default function App() {
 
   const handleDeleteConversation = async (id: string) => {
     if (!user) return;
-    await deleteUserConversation(user.uid, id);
+    await deleteLocalConversation(user.uid, id);
   };
 
   const handleAddMemory = async (category: MemoryCategory, content: string) => {
     if (!user) return;
-    await createUserMemory(user.uid, {
+    await createLocalMemory(user.uid, {
       category,
       content,
       importance: 0.85,
@@ -906,17 +788,17 @@ export default function App() {
     content: string
   ) => {
     if (!user) return;
-    await updateUserMemory(user.uid, id, { category, content });
+    await updateLocalMemory(user.uid, id, { category, content });
   };
 
   const handleDeleteMemory = async (id: string) => {
     if (!user) return;
-    await deleteUserMemory(user.uid, id);
+    await deleteLocalMemory(user.uid, id);
   };
 
   const handleClearAllMemories = async () => {
     if (!user) return;
-    await clearAllUserMemories(user.uid);
+    await clearAllLocalMemories(user.uid);
   };
 
   const handleUpdateProvider = async (
@@ -924,11 +806,11 @@ export default function App() {
     patch: Partial<AIProviderConfig & { apiKey?: string }>
   ) => {
     if (!user) return;
-    const { apiKey, ...firestorePatch } = patch;
+    const { apiKey, ...configPatch } = patch;
     if (apiKey !== undefined && apiKey.trim()) {
       const res = await fetch('/api/ai/providers/' + provider + '/key', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ apiKey }),
       });
       const data = await res.json().catch(() => ({})) as {
@@ -938,8 +820,8 @@ export default function App() {
       if (!res.ok) throw new Error(data.error || 'Unable to save NVIDIA API key.');
       if (data.aiKeySummaries) setAiKeySummaries(data.aiKeySummaries);
     }
-    if (Object.keys(firestorePatch).length > 0) {
-      await updateUserAIConfig(user.uid, provider, firestorePatch);
+    if (Object.keys(configPatch).length > 0) {
+      await updateLocalAIConfig(user.uid, provider, configPatch);
     }
   };
 
@@ -947,7 +829,7 @@ export default function App() {
     const cfg = aiProviders.find((p) => p.provider === provider);
     const res = await fetch('/api/ai/test', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...await getFirebaseAuthHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         provider,
         providerConfig: cfg
@@ -970,7 +852,7 @@ export default function App() {
 
   const handleClearLogs = async () => {
     if (!user) return;
-    await clearUserErrorLogs(user.uid);
+    await clearLocalErrorLogs(user.uid);
   };
 
   const ambientBackdrop = (
@@ -995,43 +877,20 @@ export default function App() {
     </div>
   );
 
-  if (!authReady) {
+  if (!appReady) {
     return (
       <div className="relative flex min-h-screen items-center justify-center bg-[#070B12] text-sm text-slate-300">
         {ambientBackdrop}
-        <span className="relative z-10">Initializing ARSEAR neural &amp; Firebase subsystems...</span>
+        <span className="relative z-10">Initializing ARSEAR local workspace...</span>
       </div>
     );
   }
 
-  if (!workspaceReady || !settings) {
+  if (!localWorkspaceReady || !settings) {
     return (
       <div className="relative flex min-h-screen items-center justify-center bg-[#070B12] text-sm text-slate-300">
         {ambientBackdrop}
-        <span className="relative z-10">Syncing ARSEAR memory &amp; voice profiles from Cloud Firestore...</span>
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#070B12] p-6 text-center">
-        {ambientBackdrop}
-        <div className="glass-panel relative z-10 max-w-md rounded-3xl p-6">
-          <h1 className="font-display text-lg font-semibold text-slate-100">
-            Unable to Sync Cloud Firestore Workspace
-          </h1>
-          <p className="mt-2 text-xs text-slate-300">{loadError}</p>
-          <div className="mt-5 flex items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="pressable min-h-[44px] rounded-2xl bg-cyan-400 px-5 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300"
-            >
-              Retry Sync
-            </button>
-          </div>
-        </div>
+        <span className="relative z-10">Loading conversations, memories, and settings from this device...</span>
       </div>
     );
   }
@@ -1043,7 +902,7 @@ export default function App() {
   }> = [
     { id: 'companion', label: 'Voice', icon: Mic },
     { id: 'voices', label: 'Voices', icon: AudioLines },
-    { id: 'memory', label: 'Memory', icon: Database },
+    { id: 'memory', label: 'Memory', icon: BookOpen },
     { id: 'ai', label: 'AI Brain', icon: Brain },
   ];
 
@@ -1098,7 +957,7 @@ export default function App() {
 
           <div className="flex items-center justify-end gap-2 shrink-0">
             <PWAInstallButton />
-            <span className="hidden sm:inline-flex items-center rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1.5 text-[10px] font-semibold tracking-[0.16em] text-cyan-200">GUEST MODE</span>
+            <span className="hidden sm:inline-flex items-center rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1.5 text-[10px] font-semibold tracking-[0.16em] text-cyan-200">LOCAL MODE</span>
           </div>
         </div>
       </header>
@@ -1166,9 +1025,7 @@ export default function App() {
               <MemoryView
                 memories={memories}
                 automaticMemoryEnabled={settings.automaticMemoryEnabled}
-                dbBackend="Cloud Firestore (Firebase)"
-                dbHealthy={dbHealthy}
-                onToggleAutoMemory={(enabled) =>
+                                onToggleAutoMemory={(enabled) =>
                   void handleUpdateSettings({ automaticMemoryEnabled: enabled })
                 }
                 onAddMemory={handleAddMemory}
@@ -1207,9 +1064,7 @@ export default function App() {
                 aiProviders={aiProviders}
                 fishAudioConfigured={fishAudioConfigured}
                 groqConfigured={groqConfigured}
-                dbBackend="Cloud Firestore (Firebase)"
-                dbHealthy={dbHealthy}
-                errorLogs={errorLogs}
+                                errorLogs={errorLogs}
                 onRefreshHardware={setHardwareSummary}
                 onRunSpeakerTone={async () => {
                   await audioPlayer.unlockAudio();

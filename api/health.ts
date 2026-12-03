@@ -11,7 +11,6 @@ export default function handler(_req: VercelRequest, res: VercelResponse) {
   res.json({
     ok: true,
     uptimeSec: Math.round(process.uptime()),
-    dbBackend: 'firebase_firestore',
     fishAudioConfigured: hasFishAudioApiKey(),
     aiKeySummaries: getServerAIKeySummaries(),
     defaultProvider: getDefaultPreferredProvider(),

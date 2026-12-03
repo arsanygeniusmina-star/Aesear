@@ -117,9 +117,6 @@ export default defineConfig(() => {
         'react-dom/client',
         'lucide-react',
         'motion/react',
-        'firebase/app',
-        'firebase/auth',
-        'firebase/firestore',
       ],
     },
     server: {

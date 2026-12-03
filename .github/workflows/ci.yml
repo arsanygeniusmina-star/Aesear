@@ -24,7 +24,7 @@ jobs:
         run: npm ci
       - name: Type-check
         run: npm run lint
-      - name: Run unit and Firestore contract tests
+      - name: Run unit tests
         run: npm test
       - name: Build production app
         run: npm run build

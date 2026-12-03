@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuthenticatedUser } from '../../src/server/requestAuth.ts';
+import { consumeRateLimit } from '../../src/server/rateLimit.ts';
 
 export const config = { maxDuration: 60 };
 import {
@@ -51,11 +51,7 @@ function getFallbackSettings(): AppSettings {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authenticatedUid = await requireAuthenticatedUser(req.headers.authorization, res, {
-    scope: 'chat',
-    maxRequests: 24,
-  });
-  if (!authenticatedUid) return;
+  if (!consumeRateLimit(req, res, 'chat', 24, 60_000)) return;
   const {
     conversationId,
     userText,
@@ -211,7 +207,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  // 2. Automatic Adaptive Memory extraction plan (client persists to Firestore)
+  // 2. Automatic Adaptive Memory extraction plan (client persists locally)
   const memoryOperations: Array<{
     action: 'create' | 'update';
     existingId?: string;

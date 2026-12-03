@@ -15,7 +15,7 @@ import {
   synthesizeWithFishAudio,
 } from './src/server/ttsService.ts';
 import { transcribeWithGroq } from './src/server/groqService.ts';
-import { verifyFirebaseIdToken } from './src/server/requestAuth.ts';
+import { consumeRateLimit } from './src/server/rateLimit.ts';
 import {
   getDefaultPreferredProvider,
   getEffectiveAIKey,
@@ -73,25 +73,17 @@ function getFallbackSettings(): AppSettings {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '7mb' }));
+  app.use('/api', (req, res, next) => {
+    if (!consumeRateLimit(req, res, `api:${req.path}`, 90, 60_000)) return;
+    next();
+  });
 
-  const requireAuthenticatedUser = async (
-    req: { headers: { authorization?: string | string[] } },
-    res: { status: (code: number) => { json: (body: unknown) => unknown } }
-  ): Promise<boolean> => {
-    const uid = await verifyFirebaseIdToken(req.headers.authorization);
-    if (!uid) {
-      res.status(401).json({ error: 'An active ARSEAR guest session is required.', code: 'AUTH_REQUIRED' });
-      return false;
-    }
-    return true;
-  };
 
-  // Server Health & Non-Secret Capabilities (User data lives in Firebase Firestore)
+  // Server health and non-secret service capabilities.
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
       uptimeSec: Math.round(process.uptime()),
-      dbBackend: 'firebase_firestore',
       fishAudioConfigured: hasFishAudioApiKey(),
       groqConfigured: hasGroqApiKey(),
       defaultProvider: getDefaultPreferredProvider(),
@@ -99,9 +91,7 @@ async function startServer() {
   });
 
   app.get('/api/server/status', async (req, res) => {
-    if (!(await requireAuthenticatedUser(req, res))) return;
     res.json({
-      dbBackend: 'firebase_firestore',
       fishAudioConfigured: hasFishAudioApiKey(),
       aiKeySummaries: getServerAIKeySummaries(),
       defaultProvider: getDefaultPreferredProvider(),
@@ -109,9 +99,8 @@ async function startServer() {
     });
   });
 
-  // Server-Side Secret Configuration (Keys stay on server only; never stored in Firestore)
+  // Local-development secret configuration. Production keys are Vercel environment variables.
   app.post('/api/tts/fish/key', async (req, res) => {
-    if (!(await requireAuthenticatedUser(req, res))) return;
     const { apiKey } = req.body as { apiKey?: string };
     if (typeof apiKey !== 'string') {
       res.status(400).json({ error: 'apiKey must be a string' });
@@ -122,7 +111,6 @@ async function startServer() {
   });
 
   app.post('/api/ai/providers/:provider/key', async (req, res) => {
-    if (!(await requireAuthenticatedUser(req, res))) return;
     if (req.params.provider !== 'nvidia') {
       res.status(404).json({ error: 'NVIDIA NIM is the only supported AI brain.' });
       return;
@@ -137,7 +125,6 @@ async function startServer() {
   });
 
   app.post('/api/stt/groq/key', async (req, res) => {
-    if (!(await requireAuthenticatedUser(req, res))) return;
     const { apiKey } = req.body as { apiKey?: string };
     if (typeof apiKey !== 'string' || !apiKey.trim()) {
       res.status(400).json({ error: 'A non-empty Groq API key is required.' });
@@ -148,7 +135,6 @@ async function startServer() {
   });
 
   app.post('/api/stt/groq', async (req, res) => {
-    if (!(await requireAuthenticatedUser(req, res))) return;
     const body = req.body as {
       audio?: string; mimeType?: string; fileName?: string; language?: string; prompt?: string; model?: string;
     };
@@ -177,7 +163,6 @@ async function startServer() {
 
   // Fish Audio Live Voice Catalog
   app.get('/api/tts/fish/voices', async (req, res) => {
-    if (!(await requireAuthenticatedUser(req, res))) return;
     const query = typeof req.query.q === 'string' ? req.query.q : '';
     const language = typeof req.query.language === 'string' ? req.query.language : 'en';
     const result = await listFishAudioVoices({ query, language, pageSize: 20 });
@@ -186,7 +171,6 @@ async function startServer() {
 
   // Fish Audio TTS Synthesis
   app.post('/api/tts/synthesize', async (req, res) => {
-    if (!(await requireAuthenticatedUser(req, res))) return;
     const { text, voiceId, voiceProfile, fishAudioModel, speed, volume } = req.body as {
       text?: string;
       voiceId?: VoiceProfileId;
@@ -236,7 +220,6 @@ async function startServer() {
 
   // AI Provider Connection Test
   app.post('/api/ai/test', async (req, res) => {
-    if (!(await requireAuthenticatedUser(req, res))) return;
     const { providerConfig } = req.body as {
       providerConfig?: Partial<AIProviderConfig>;
     };
@@ -246,7 +229,6 @@ async function startServer() {
 
   // Future Hardware Expansion Hook (e.g., ESP32 / Serial / Servo bridge)
   app.post('/api/hardware/hook', async (req, res) => {
-    if (!(await requireAuthenticatedUser(req, res))) return;
     const { event, payload } = req.body as { event?: string; payload?: unknown };
     res.json({
       accepted: true,
@@ -257,9 +239,8 @@ async function startServer() {
     });
   });
 
-  // Stateless Streaming Voice/Text Pipeline (Firestore holds all user data client-side)
+  // Stateless Streaming Voice/Text Pipeline (the browser stores conversation data locally)
   app.post('/api/chat/stream', async (req, res) => {
-    if (!(await requireAuthenticatedUser(req, res))) return;
     const {
       conversationId,
       userText,
@@ -412,7 +393,7 @@ async function startServer() {
       return;
     }
 
-    // 2. Automatic Adaptive Memory extraction plan (client persists to Firestore)
+    // 2. Automatic Adaptive Memory extraction plan (the client persists returned operations locally)
     const memoryOperations: Array<{
       action: 'create' | 'update';
       existingId?: string;

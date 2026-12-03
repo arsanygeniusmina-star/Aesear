@@ -22,8 +22,6 @@ interface DiagnosticsViewProps {
   aiProviders: AIProviderConfig[];
   fishAudioConfigured: boolean;
   groqConfigured: boolean;
-  dbBackend: string;
-  dbHealthy: boolean;
   errorLogs: ErrorLogRecord[];
   onRefreshHardware: (summary: AudioDeviceSummary) => void;
   onRunSpeakerTone: () => Promise<void>;
@@ -38,8 +36,6 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
   aiProviders,
   fishAudioConfigured,
   groqConfigured,
-  dbBackend,
-  dbHealthy,
   errorLogs,
   onRefreshHardware,
   onRunSpeakerTone,
@@ -165,12 +161,8 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
       icon: AlertCircle,
       status: activeAi?.maskedKey ? 'ok' : 'error',
     },
-    {
-      label: 'Database & Network',
-      value: `${dbHealthy ? dbBackend : 'Firestore Offline'} · ${isOnline ? 'Online' : 'Offline'}`,
-      icon: CheckCircle2,
-      status: dbHealthy && isOnline ? 'ok' : 'warn',
-    },
+    { label: 'Local Storage', value: 'Saved in this browser', icon: CheckCircle2, status: 'ok' },
+    { label: 'Network', value: isOnline ? 'Online' : 'Offline', icon: CheckCircle2, status: isOnline ? 'ok' : 'warn' },
   ];
 
   return (
@@ -188,7 +180,7 @@ export const DiagnosticsView: React.FC<DiagnosticsViewProps> = ({
               Hardware & Pipeline Diagnostics
             </h1>
             <p className="mt-1 text-xs text-slate-400">
-              External microphone, Bluetooth audio routing, Fish Audio TTS, AI provider, Cloud Firestore, and Android PWA readiness.
+              External microphone, Bluetooth audio routing, Fish Audio TTS, AI provider, local browser storage, and Android PWA readiness.
             </p>
           </div>
           <motion.button

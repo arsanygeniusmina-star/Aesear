@@ -2,18 +2,14 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   hasFishAudioApiKey,
 } from '@src/server/ttsService';
-import { requireAuthenticatedUser } from '../../../src/server/requestAuth.ts';
+import { consumeRateLimit } from '../../../src/server/rateLimit.ts';
 import {
   setServerSecret,
   getServerAIKeySummaries,
 } from '@src/server/secretStore';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const authenticatedUid = await requireAuthenticatedUser(req.headers.authorization, res, {
-    scope: 'fish-key-write',
-    maxRequests: 4,
-  });
-  if (!authenticatedUid) return;
+  if (!consumeRateLimit(req, res, 'fish-key-write', 4, 60_000)) return;
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     res.status(405).json({ error: 'Method not allowed.' });
