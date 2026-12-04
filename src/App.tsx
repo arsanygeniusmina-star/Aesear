@@ -418,6 +418,7 @@ export default function App() {
       let speechBatchSentences = 0;
       let speechQueue: Promise<void> = Promise.resolve();
       let speechChunkQueued = false;
+      let firstSpeechChunkDispatched = false;
       streamingSpeechRef.current = true;
       const queueSpeechChunk = (chunk: string) => {
         const cleanChunk = chunk.trim();
@@ -461,8 +462,16 @@ export default function App() {
 
           // Dispatch the first complete sentence immediately so short replies do not
           // wait for the final SSE event or local message persistence.
-          if (speechBatchSentences >= 1 || speechBatch.length >= 420) {
+          // Keep time-to-first-audio low, then combine later sentences into
+          // larger clips. One Fish Audio request per sentence is too expensive
+          // and can leave silence when the next synthesis takes longer to finish.
+          if (
+            !firstSpeechChunkDispatched ||
+            speechBatchSentences >= 2 ||
+            speechBatch.length >= 240
+          ) {
             queueSpeechChunk(speechBatch);
+            firstSpeechChunkDispatched = true;
             speechBatch = '';
             speechBatchSentences = 0;
           }
