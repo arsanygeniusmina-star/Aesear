@@ -430,7 +430,7 @@ export default function App() {
       const drainSpeechBuffer = (final = false) => {
         // Prefer complete sentences so Fish Audio can begin speaking before
         // the model has finished composing the full answer.
-        const sentencePattern = /^([\\s\\S]*?[.!?](?:[\"')\\]]*)\\s+)/;
+        const sentencePattern = /^([\s\S]*?[.!?](?:["')\]]*)\s+)/;
         while (true) {
           const match = speechBuffer.match(sentencePattern);
           if (!match) break;
@@ -549,6 +549,8 @@ export default function App() {
               speechBuffer += delta;
               drainSpeechBuffer(false);
             } else if (currentEvent === 'error') {
+              streamingSpeechRef.current = false;
+              audioPlayer.stop();
               const msg = (payload.message as string) || 'AI error occurred.';
               setLastError(msg);
               setStreamingReply('');
@@ -593,12 +595,13 @@ export default function App() {
               }
 
               const action = (payload as { action?: { commandType?: string } }).action;
-              drainSpeechBuffer(true);
               if (action?.commandType === 'stop_speaking') {
+                streamingSpeechRef.current = false;
                 audioPlayer.stop();
                 setLoopState(handsFreeRef.current ? 'listening' : 'idle');
                 if (handsFreeRef.current) sttRef.current?.resumeAfterPlayback();
               } else {
+                drainSpeechBuffer(true);
                 // The first sentence has already been sent to Fish Audio while
                 // the AI was generating. Wait only for queued audio playback.
                 if (!speechChunkQueued && spokenContent.trim()) {
