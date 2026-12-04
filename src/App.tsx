@@ -155,6 +155,7 @@ export default function App() {
   const messagesRef = useRef<MessageRecord[]>(messages);
   const memoriesRef = useRef<MemoryRecord[]>(memories);
   const handsFreeRef = useRef<boolean>(handsFreeActive);
+  const streamingSpeechRef = useRef<boolean>(false);
 
   const aiProviders = useMemo<AIProviderConfig[]>(() => {
     const cfg = rawAiConfigs.find((item) => item.provider === 'nvidia');
@@ -335,6 +336,7 @@ export default function App() {
             }
           },
           onEnd: () => {
+            if (streamingSpeechRef.current) return;
             if (handsFreeRef.current) {
               setLoopState('listening');
               sttRef.current?.resumeAfterPlayback();
@@ -406,6 +408,40 @@ export default function App() {
         aiRequestStartedAt,
       };
       let pendingSummaryUpdate: string | undefined;
+      let speechBuffer = '';
+      let speechQueue: Promise<void> = Promise.resolve();
+      let speechChunkQueued = false;
+      streamingSpeechRef.current = true;
+      const queueSpeechChunk = (chunk: string) => {
+        const cleanChunk = chunk.trim();
+        if (!cleanChunk) return;
+        speechChunkQueued = true;
+        // Queue sentence-sized chunks in order. Each Fish Audio request starts
+        // as soon as its sentence is complete, while NVIDIA keeps streaming.
+        speechQueue = speechQueue.then(async () => {
+          await speakResponse(
+            cleanChunk,
+            latestSettings?.activeVoiceId,
+            latestSettings ?? undefined,
+            latestMetrics
+          );
+        });
+      };
+      const drainSpeechBuffer = (final = false) => {
+        // Prefer complete sentences so Fish Audio can begin speaking before
+        // the model has finished composing the full answer.
+        const sentencePattern = /^([\\s\\S]*?[.!?](?:[\"')\\]]*)\\s+)/;
+        while (true) {
+          const match = speechBuffer.match(sentencePattern);
+          if (!match) break;
+          queueSpeechChunk(match[1]);
+          speechBuffer = speechBuffer.slice(match[1].length);
+        }
+        if (final && speechBuffer.trim()) {
+          queueSpeechChunk(speechBuffer);
+          speechBuffer = '';
+        }
+      };
 
       try {
         const activeProviderCfg = aiProvidersRef.current.find(
@@ -510,6 +546,8 @@ export default function App() {
             } else if (currentEvent === 'token') {
               const delta = (payload.delta as string) || '';
               setStreamingReply((prev) => prev + delta);
+              speechBuffer += delta;
+              drainSpeechBuffer(false);
             } else if (currentEvent === 'error') {
               const msg = (payload.message as string) || 'AI error occurred.';
               setLastError(msg);
@@ -555,22 +593,31 @@ export default function App() {
               }
 
               const action = (payload as { action?: { commandType?: string } }).action;
+              drainSpeechBuffer(true);
               if (action?.commandType === 'stop_speaking') {
                 audioPlayer.stop();
                 setLoopState(handsFreeRef.current ? 'listening' : 'idle');
                 if (handsFreeRef.current) sttRef.current?.resumeAfterPlayback();
               } else {
-                await speakResponse(
-                  spokenContent,
-                  latestSettings?.activeVoiceId,
-                  latestSettings ?? undefined,
-                  latestMetrics
-                );
+                // The first sentence has already been sent to Fish Audio while
+                // the AI was generating. Wait only for queued audio playback.
+                if (!speechChunkQueued && spokenContent.trim()) {
+                  queueSpeechChunk(spokenContent);
+                }
+                await speechQueue;
+                streamingSpeechRef.current = false;
+                if (handsFreeRef.current) {
+                  setLoopState('listening');
+                  sttRef.current?.resumeAfterPlayback();
+                } else {
+                  setLoopState('idle');
+                }
               }
             }
           }
         }
       } catch (err) {
+        streamingSpeechRef.current = false;
         const msg =
           err instanceof Error ? err.message : 'Unable to reach ARSEAR server.';
         setLastError(msg);
