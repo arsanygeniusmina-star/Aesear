@@ -15,6 +15,7 @@ export interface SpeakOptions {
 
 export interface PreparedSpeech {
   buffer: ArrayBuffer;
+  decoded: AudioBuffer;
   generation: number;
 }
 
@@ -95,8 +96,17 @@ class AudioPlayerEngine {
     onEnded: () => void
   ): Promise<void> {
     const ctx = this.ensureAudioContext();
-    const copy = rawBuffer.slice(0);
-    const decoded = await ctx.decodeAudioData(copy);
+    const decoded = await ctx.decodeAudioData(rawBuffer.slice(0));
+    await this.playDecodedAudioBuffer(decoded, volume, cardboardEqEnabled, onEnded);
+  }
+
+  private async playDecodedAudioBuffer(
+    decoded: AudioBuffer,
+    volume: number,
+    cardboardEqEnabled: boolean,
+    onEnded: () => void
+  ): Promise<void> {
+    const ctx = this.ensureAudioContext();
 
     if (this.aborted) {
       onEnded();
@@ -112,8 +122,7 @@ class AudioPlayerEngine {
 
     if (cardboardEqEnabled) {
       // High-pass at 130Hz reduces muffled cardboard box resonance;
-      // peaking +3.5dB around 2.8kHz enhances vocal intelligibility;
-      // compressor avoids Bluetooth speaker clipping.
+      // presence boost improves speech clarity and compression limits clipping.
       const highpass = ctx.createBiquadFilter();
       highpass.type = 'highpass';
       highpass.frequency.value = 130;
@@ -147,7 +156,7 @@ class AudioPlayerEngine {
         this.activeSource = null;
         resolve();
       };
-      source.start(0);
+      source.start();
     });
 
     onEnded();
@@ -185,7 +194,12 @@ class AudioPlayerEngine {
 
       const buffer = await res.arrayBuffer();
       if (generation !== this.generation) return null;
-      return { buffer, generation };
+
+      // Decode while the previous sentence is still playing. Deferring MP3
+      // decoding until playback reaches this clip creates an audible boundary gap.
+      const decoded = await this.ensureAudioContext().decodeAudioData(buffer.slice(0));
+      if (generation !== this.generation) return null;
+      return { buffer, decoded, generation };
     } catch (err) {
       if (generation === this.generation) {
         const message = err instanceof Error ? err.message : 'Fish Audio TTS failed.';
@@ -204,8 +218,8 @@ class AudioPlayerEngine {
     this.lastSpeakOptions = options;
     this.lastAudioBuffer = prepared.buffer.slice(0);
     options.onStart?.('fish_audio', performance.now());
-    await this.playDecodedBuffer(
-      prepared.buffer,
+    await this.playDecodedAudioBuffer(
+      prepared.decoded,
       options.volume,
       options.cardboardEqEnabled,
       () => options.onEnd?.()
