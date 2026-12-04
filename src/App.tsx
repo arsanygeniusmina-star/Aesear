@@ -409,6 +409,8 @@ export default function App() {
       };
       let pendingSummaryUpdate: string | undefined;
       let speechBuffer = '';
+      let speechBatch = '';
+      let speechBatchSentences = 0;
       let speechQueue: Promise<void> = Promise.resolve();
       let speechChunkQueued = false;
       streamingSpeechRef.current = true;
@@ -416,8 +418,9 @@ export default function App() {
         const cleanChunk = chunk.trim();
         if (!cleanChunk) return;
         speechChunkQueued = true;
-        // Queue sentence-sized chunks in order. Each Fish Audio request starts
-        // as soon as its sentence is complete, while NVIDIA keeps streaming.
+        // Send several sentences in one Fish Audio request. This preserves
+        // natural punctuation pauses without adding a network round-trip after
+        // every full stop.
         speechQueue = speechQueue.then(async () => {
           await speakResponse(
             cleanChunk,
@@ -428,17 +431,31 @@ export default function App() {
         });
       };
       const drainSpeechBuffer = (final = false) => {
-        // Prefer complete sentences so Fish Audio can begin speaking before
-        // the model has finished composing the full answer.
-        const sentencePattern = /^([\s\S]*?[.!?](?:["')\]]*)\s+)/;
+        const sentencePattern = /^([\\s\\S]*?[.!?](?:["')\\]]*)\\s+)/;
         while (true) {
           const match = speechBuffer.match(sentencePattern);
           if (!match) break;
-          queueSpeechChunk(match[1]);
+          const sentence = match[1].trim();
           speechBuffer = speechBuffer.slice(match[1].length);
+          speechBatch = speechBatch ? `${speechBatch} ${sentence}` : sentence;
+          speechBatchSentences += 1;
+
+          // Two sentences per request greatly reduces the silent gaps between
+          // sentences. A character limit also keeps requests reasonably small.
+          if (speechBatchSentences >= 2 || speechBatch.length >= 260) {
+            queueSpeechChunk(speechBatch);
+            speechBatch = '';
+            speechBatchSentences = 0;
+          }
         }
-        if (final && speechBuffer.trim()) {
-          queueSpeechChunk(speechBuffer);
+
+        if (final) {
+          const remaining = [speechBatch, speechBuffer.trim()]
+            .filter(Boolean)
+            .join(' ');
+          if (remaining) queueSpeechChunk(remaining);
+          speechBatch = '';
+          speechBatchSentences = 0;
           speechBuffer = '';
         }
       };
