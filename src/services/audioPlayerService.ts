@@ -151,7 +151,15 @@ class AudioPlayerEngine {
     this.aborted = false;
     this.lastSpeakOptions = options;
 
-    const cleanText = sanitizeForSpeech(options.text);
+    const sanitizedText = sanitizeForSpeech(options.text);
+    // Fish Audio treats periods and question marks as long sentence boundaries.
+    // Use comma-length internal pauses for a more continuous spoken delivery,
+    // while retaining a final stop at the end of the utterance.
+    const cleanText = sanitizedText
+      .replace(/([.!?])(["')\\]]*)\\s+(?=\\S)/g, ', ')
+      .replace(/,\\s*,+/g, ',')
+      .trim()
+      .replace(/[,;:]$/, '.');
     if (!cleanText) {
       options.onEnd?.();
       return 'none';
