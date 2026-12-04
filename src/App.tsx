@@ -440,9 +440,9 @@ export default function App() {
           speechBatch = speechBatch ? `${speechBatch} ${sentence}` : sentence;
           speechBatchSentences += 1;
 
-          // Keep up to three sentences together to avoid repeated TTS request gaps.
-          // The character limit prevents excessively large synthesis requests.
-          if (speechBatchSentences >= 3 || speechBatch.length >= 420) {
+          // Dispatch the first complete sentence immediately so short replies do not
+          // wait for the final SSE event or local message persistence.
+          if (speechBatchSentences >= 1 || speechBatch.length >= 420) {
             queueSpeechChunk(speechBatch);
             speechBatch = '';
             speechBatchSentences = 0;
