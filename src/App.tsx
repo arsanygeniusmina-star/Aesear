@@ -431,7 +431,7 @@ export default function App() {
         });
       };
       const drainSpeechBuffer = (final = false) => {
-        const sentencePattern = /^([\\s\\S]*?[.!?](?:["')\\]]*)\\s+)/;
+        const sentencePattern = /^([\s\S]*?[.!?](?:["')\]]*)\s+)/;
         while (true) {
           const match = speechBuffer.match(sentencePattern);
           if (!match) break;
@@ -440,9 +440,9 @@ export default function App() {
           speechBatch = speechBatch ? `${speechBatch} ${sentence}` : sentence;
           speechBatchSentences += 1;
 
-          // Two sentences per request greatly reduces the silent gaps between
-          // sentences. A character limit also keeps requests reasonably small.
-          if (speechBatchSentences >= 2 || speechBatch.length >= 260) {
+          // Keep up to three sentences together to avoid repeated TTS request gaps.
+          // The character limit prevents excessively large synthesis requests.
+          if (speechBatchSentences >= 3 || speechBatch.length >= 420) {
             queueSpeechChunk(speechBatch);
             speechBatch = '';
             speechBatchSentences = 0;
