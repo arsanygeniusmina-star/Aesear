@@ -13,6 +13,11 @@ export interface SpeakOptions {
   onError?: (message: string) => void;
 }
 
+export interface PreparedSpeech {
+  buffer: ArrayBuffer;
+  generation: number;
+}
+
 class AudioPlayerEngine {
   private audioCtx: AudioContext | null = null;
   private activeSource: AudioBufferSourceNode | null = null;
@@ -21,6 +26,7 @@ class AudioPlayerEngine {
   private lastSpeakOptions: SpeakOptions | null = null;
   private speaking = false;
   private aborted = false;
+  private generation = 0;
 
   private ensureAudioContext(): AudioContext {
     if (!this.audioCtx || this.audioCtx.state === 'closed') {
@@ -40,6 +46,7 @@ class AudioPlayerEngine {
   }
 
   stop(): void {
+    this.generation += 1;
     this.aborted = true;
     this.speaking = false;
 
@@ -146,33 +153,16 @@ class AudioPlayerEngine {
     onEnded();
   }
 
-  async speak(options: SpeakOptions): Promise<'fish_audio' | 'none'> {
-    this.stop();
-    this.aborted = false;
-    this.lastSpeakOptions = options;
-
+  async prepareSpeech(options: SpeakOptions): Promise<PreparedSpeech | null> {
+    const generation = this.generation;
     const sanitizedText = sanitizeForSpeech(options.text);
-    // Fish Audio treats periods and question marks as long sentence boundaries.
-    // Use comma-length internal pauses for a more continuous spoken delivery,
-    // while retaining a final stop at the end of the utterance.
-    // Convert sentence-ending punctuation to short comma pauses. Each streamed
-    // chunk is synthesized separately, so a final period on every chunk makes
-    // Fish Audio insert a long silence before the next chunk plays.
+    // Flatten sentence punctuation so Fish Audio does not insert long pauses.
     const cleanText = sanitizedText
-      .replace(/([.!?])(["')\]]*)\s+(?=\S)/g, ', ')
+      .replace(/([.!?])(["')\]]*)\s*(?=\S)/g, ', ')
       .replace(/[,;:!?]+$/g, '')
       .replace(/\s*,\s*,+/g, ',')
       .trim();
-    if (!cleanText) {
-      options.onEnd?.();
-      return 'none';
-    }
-
-    if (!options.voiceProfile.fishAudioReferenceId) {
-      options.onError?.('The selected voice has no Fish Audio reference ID.');
-      options.onEnd?.();
-      return 'none';
-    }
+    if (!cleanText || !options.voiceProfile.fishAudioReferenceId) return null;
 
     try {
       const res = await fetch('/api/tts/synthesize', {
@@ -194,24 +184,43 @@ class AudioPlayerEngine {
       }
 
       const buffer = await res.arrayBuffer();
-      this.lastAudioBuffer = buffer.slice(0);
-      if (this.aborted) return 'none';
-
-      options.onStart?.('fish_audio', performance.now());
-      await this.playDecodedBuffer(
-        buffer,
-        options.volume,
-        options.cardboardEqEnabled,
-        () => options.onEnd?.()
-      );
-      return 'fish_audio';
+      if (generation !== this.generation) return null;
+      return { buffer, generation };
     } catch (err) {
-      if (this.aborted) return 'none';
-      const message = err instanceof Error ? err.message : 'Fish Audio TTS failed.';
-      options.onError?.(message);
+      if (generation === this.generation) {
+        const message = err instanceof Error ? err.message : 'Fish Audio TTS failed.';
+        options.onError?.(message);
+      }
+      return null;
+    }
+  }
+
+  async playPreparedSpeech(
+    prepared: PreparedSpeech | null,
+    options: SpeakOptions
+  ): Promise<'fish_audio' | 'none'> {
+    if (!prepared || prepared.generation !== this.generation) return 'none';
+    this.aborted = false;
+    this.lastSpeakOptions = options;
+    this.lastAudioBuffer = prepared.buffer.slice(0);
+    options.onStart?.('fish_audio', performance.now());
+    await this.playDecodedBuffer(
+      prepared.buffer,
+      options.volume,
+      options.cardboardEqEnabled,
+      () => options.onEnd?.()
+    );
+    return 'fish_audio';
+  }
+
+  async speak(options: SpeakOptions): Promise<'fish_audio' | 'none'> {
+    this.stop();
+    const prepared = await this.prepareSpeech(options);
+    if (!prepared) {
       options.onEnd?.();
       return 'none';
     }
+    return this.playPreparedSpeech(prepared, options);
   }
 
   async replayLast(): Promise<boolean> {
