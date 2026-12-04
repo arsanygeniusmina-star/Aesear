@@ -23,7 +23,7 @@ import {
   inspectAudioHardware,
   type AudioDeviceSummary,
 } from './services/sttService.ts';
-import { audioPlayer } from './services/audioPlayerService.ts';
+import { audioPlayer, type PreparedSpeech } from './services/audioPlayerService.ts';
 import { DEFAULT_VOICE_PROFILES } from './core/commands.ts';
 import {
   addLocalErrorLog,
@@ -300,7 +300,8 @@ export default function App() {
       text: string,
       targetVoiceId?: VoiceProfileId,
       overrideSettings?: AppSettings,
-      timingBase?: PipelineMetrics
+      timingBase?: PipelineMetrics,
+      preparedAudio?: Promise<PreparedSpeech | null>
     ) => {
       const currentSettings = overrideSettings ?? settingsRef.current;
       if (!currentSettings) return;
@@ -317,14 +318,14 @@ export default function App() {
 
       const ttsStart = performance.now();
       try {
-        const engine = await audioPlayer.speak({
+        const speakOptions = {
           text,
           voiceProfile: profile,
           fishAudioModel: currentSettings.fishAudioModel,
           speed: currentSettings.speechSpeed,
           volume: currentSettings.masterVolume,
           cardboardEqEnabled: currentSettings.cardboardEqEnabled,
-          onStart: (usedEngine, firstAudioAt) => {
+          onStart: (usedEngine: 'fish_audio', firstAudioAt: number) => {
             setLastTtsEngine(usedEngine);
             if (timingBase) {
               setPipelineMetrics({
@@ -344,10 +345,14 @@ export default function App() {
               setLoopState('idle');
             }
           },
-          onError: (msg) => {
+          onError: (msg: string) => {
             setLastError(msg);
           },
-        });
+        };
+        const prepared = preparedAudio ? await preparedAudio : null;
+        const engine = preparedAudio
+          ? await audioPlayer.playPreparedSpeech(prepared, speakOptions)
+          : await audioPlayer.speak(speakOptions);
         setLastTtsEngine(engine);
       } catch (err) {
         setLastError(
@@ -418,15 +423,29 @@ export default function App() {
         const cleanChunk = chunk.trim();
         if (!cleanChunk) return;
         speechChunkQueued = true;
-        // Send several sentences in one Fish Audio request. This preserves
-        // natural punctuation pauses without adding a network round-trip after
-        // every full stop.
+        // Start Fish Audio synthesis immediately, in parallel with the current
+        // playback. The playback queue waits for each prepared clip in order,
+        // so network latency is hidden behind the audio already being spoken.
+        const currentSettings = latestSettings;
+        const voiceId = currentSettings?.activeVoiceId;
+        const profile =
+          voiceProfilesRef.current.find((v) => v.id === voiceId) ??
+          DEFAULT_VOICE_PROFILES.american_male;
+        const preparedAudio = audioPlayer.prepareSpeech({
+          text: cleanChunk,
+          voiceProfile: profile,
+          fishAudioModel: currentSettings?.fishAudioModel,
+          speed: currentSettings?.speechSpeed ?? 1,
+          volume: currentSettings?.masterVolume ?? 1,
+          cardboardEqEnabled: currentSettings?.cardboardEqEnabled ?? false,
+        });
         speechQueue = speechQueue.then(async () => {
           await speakResponse(
             cleanChunk,
-            latestSettings?.activeVoiceId,
-            latestSettings ?? undefined,
-            latestMetrics
+            voiceId,
+            currentSettings ?? undefined,
+            latestMetrics,
+            preparedAudio
           );
         });
       };
