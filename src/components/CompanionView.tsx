@@ -93,9 +93,13 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
 
   const age = calculateRobotAge(settings.creationDate);
 
-  // Smooth scroll to bottom when messages change
+  // Keep the transcript pinned while tokens stream without repeatedly starting
+  // expensive smooth-scroll animations for every tiny token update.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({
+      behavior: streamingReply ? 'auto' : 'smooth',
+      block: 'end',
+    });
   }, [messages.length, streamingReply]);
 
   const handleSubmit = (e: React.FormEvent) => {
