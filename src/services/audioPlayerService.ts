@@ -155,11 +155,14 @@ class AudioPlayerEngine {
     // Fish Audio treats periods and question marks as long sentence boundaries.
     // Use comma-length internal pauses for a more continuous spoken delivery,
     // while retaining a final stop at the end of the utterance.
+    // Convert sentence-ending punctuation to short comma pauses. Each streamed
+    // chunk is synthesized separately, so a final period on every chunk makes
+    // Fish Audio insert a long silence before the next chunk plays.
     const cleanText = sanitizedText
-      .replace(/([.!?])(["')\\]]*)\\s+(?=\\S)/g, ', ')
-      .replace(/,\\s*,+/g, ',')
-      .trim()
-      .replace(/[,;:]$/, '.');
+      .replace(/([.!?])(["')\]]*)\s+(?=\S)/g, ', ')
+      .replace(/[,;:!?]+$/g, '')
+      .replace(/\s*,\s*,+/g, ',')
+      .trim();
     if (!cleanText) {
       options.onEnd?.();
       return 'none';
