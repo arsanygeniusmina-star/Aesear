@@ -32,7 +32,6 @@ import {
 } from './src/core/commands.ts';
 import { sanitizeForSpeech } from './src/core/speechSanitizer.ts';
 import {
-  buildConversationSummary,
   evaluateDeduplication,
   extractCandidateMemories,
   retrieveRelevantMemories,
@@ -438,7 +437,7 @@ async function startServer() {
     const nextSettings: AppSettings = { ...settings, ...settingsPatch };
 
     // 4. Retrieve Relevant Long-Term Memories + Build Context Summary
-    const relevantMemories = retrieveRelevantMemories(cleanInput, existingMemories, 6);
+    const relevantMemories = retrieveRelevantMemories(cleanInput, existingMemories, 4);
     const allWithCurrent: MessageRecord[] = [
       ...existingMessages,
       {
@@ -449,7 +448,7 @@ async function startServer() {
         createdAt: new Date().toISOString(),
       },
     ];
-    const summary = buildConversationSummary(allWithCurrent) || rawSummary || '';
+    const summary = rawSummary?.trim() || '';
 
     const activeVoice = getVoice(nextSettings.activeVoiceId);
     const systemPrompt = buildSystemPrompt({
@@ -460,7 +459,7 @@ async function startServer() {
       conversationSummary: summary,
     });
     const recentHistory = allWithCurrent
-      .slice(-8)
+      .slice(-4)
       .filter((m) => m.role === 'user' || m.role === 'assistant')
       .map((m) => ({
         role: m.role as 'user' | 'assistant',
