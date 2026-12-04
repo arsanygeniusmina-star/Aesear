@@ -17,10 +17,10 @@ const DEFAULT_AI_CONFIG: Omit<
 > = {
   provider: 'nvidia',
   model: process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b',
-  timeoutMs: 60000,
+  timeoutMs: 30000,
   streaming: true,
-  temperature: 1,
-  maxTokens: 2048,
+  temperature: 0.4,
+  maxTokens: 768,
 };
 
 function writeSecretMap(map: SecretMap): void {
