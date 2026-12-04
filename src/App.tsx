@@ -419,6 +419,34 @@ export default function App() {
       let speechQueue: Promise<void> = Promise.resolve();
       let speechChunkQueued = false;
       let firstSpeechChunkDispatched = false;
+      let pendingUiText = '';
+      let uiFlushFrame: number | null = null;
+      const flushStreamingText = () => {
+        if (uiFlushFrame !== null) {
+          cancelAnimationFrame(uiFlushFrame);
+          uiFlushFrame = null;
+        }
+        if (pendingUiText) {
+          const pending = pendingUiText;
+          pendingUiText = '';
+          setStreamingReply((previous) => previous + pending);
+        }
+      };
+      const queueStreamingText = (delta: string) => {
+        pendingUiText += delta;
+        if (uiFlushFrame !== null) return;
+        uiFlushFrame = requestAnimationFrame(() => {
+          uiFlushFrame = null;
+          const pending = pendingUiText;
+          pendingUiText = '';
+          if (pending) setStreamingReply((previous) => previous + pending);
+        });
+      };
+      const discardPendingStreamingText = () => {
+        if (uiFlushFrame !== null) cancelAnimationFrame(uiFlushFrame);
+        uiFlushFrame = null;
+        pendingUiText = '';
+      };
       streamingSpeechRef.current = true;
       const queueSpeechChunk = (chunk: string) => {
         const cleanChunk = chunk.trim();
@@ -590,10 +618,11 @@ export default function App() {
               setPipelineMetrics(latestMetrics);
             } else if (currentEvent === 'token') {
               const delta = (payload.delta as string) || '';
-              setStreamingReply((prev) => prev + delta);
+              queueStreamingText(delta);
               speechBuffer += delta;
               drainSpeechBuffer(false);
             } else if (currentEvent === 'error') {
+              discardPendingStreamingText();
               streamingSpeechRef.current = false;
               audioPlayer.stop();
               const msg = (payload.message as string) || 'AI error occurred.';
@@ -605,6 +634,7 @@ export default function App() {
               }
               void addLocalErrorLog(currentUser.uid, 'ai', 'error', msg);
             } else if (currentEvent === 'done') {
+              flushStreamingText();
               const assistantContent = (payload.assistantContent as string) || '';
               const spokenContent =
                 (payload.spokenContent as string) || assistantContent;
@@ -665,6 +695,7 @@ export default function App() {
           }
         }
       } catch (err) {
+        discardPendingStreamingText();
         streamingSpeechRef.current = false;
         const msg =
           err instanceof Error ? err.message : 'Unable to reach ARSEAR server.';
