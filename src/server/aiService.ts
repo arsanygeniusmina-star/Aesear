@@ -89,8 +89,9 @@ async function requestNvidiaNim(params: {
             ...messages,
           ],
           temperature: config.temperature,
-          max_tokens: config.maxTokens,
-          reasoning_budget: Math.min(512, Math.max(0, Math.floor(config.maxTokens / 4))),
+          max_tokens: Math.min(768, Math.max(128, Math.floor(config.maxTokens))),
+          // Nemotron's reasoning phase can dominate voice latency. ARSEAR uses direct, streamed answers.
+          reasoning_budget: 0,
           stream: config.streaming,
         }),
         signal: controller.signal,
