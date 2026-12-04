@@ -83,7 +83,7 @@ export async function requestExternalMicStream(): Promise<MediaStream> {
     audio: {
       echoCancellation: true,
       noiseSuppression: true,
-      autoGainControl: true,
+      autoGainControl: false,
     },
   });
 }
@@ -135,6 +135,7 @@ export class GroqWhisperController {
   private discardCurrent = false;
   private recordingStartedAt = 0;
   private lastSpeechAt = 0;
+  private speechFramesAboveThreshold = 0;
 
   constructor(callbacks: STTCallbacks) {
     this.callbacks = callbacks;
@@ -199,6 +200,7 @@ export class GroqWhisperController {
     this.discardCurrent = false;
     this.recordingStartedAt = performance.now();
     this.lastSpeechAt = this.recordingStartedAt;
+    this.speechFramesAboveThreshold = 0;
 
     const mimeType = selectRecorderMimeType();
     const recorder = mimeType
@@ -290,13 +292,21 @@ export class GroqWhisperController {
           sumSquares += centered * centered;
         }
         const rms = Math.sqrt(sumSquares / samples.length);
-        if (rms > 0.012) {
-          this.detectedSpeech = true;
-          this.lastSpeechAt = now;
+        // Ignore quiet room noise and require sustained energy before treating
+        // a sound as speech. This prevents taps, fans and tiny mic fluctuations
+        // from triggering a Whisper request.
+        if (rms > 0.025) {
+          this.speechFramesAboveThreshold += 1;
+          if (this.speechFramesAboveThreshold >= 3) {
+            this.detectedSpeech = true;
+            this.lastSpeechAt = now;
+          }
+        } else {
+          this.speechFramesAboveThreshold = 0;
         }
       }
 
-      if (this.detectedSpeech && now - this.lastSpeechAt > 1350) {
+      if (this.detectedSpeech && now - this.lastSpeechAt > 850) {
         this.stopCurrentRecording(false);
       } else if (!this.detectedSpeech && elapsed > 10000) {
         this.stopCurrentRecording(true);
